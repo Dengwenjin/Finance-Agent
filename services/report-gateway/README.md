@@ -76,7 +76,6 @@ The repository owner, repository name, and branch are non-secret values in `wran
 From this directory, install Wrangler and authenticate:
 
 ```bash
-npm install
 npx wrangler login
 npx wrangler secret put GITHUB_TOKEN
 npx wrangler secret put QWEN_TOKEN

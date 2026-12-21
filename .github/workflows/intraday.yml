@@ -1,0 +1,45 @@
+name: intraday
+
+on:
+  schedule:
+    - cron: "30 2 * * 1-5"   # 北京时间 10:30
+    - cron: "0 6 * * 1-5"    # 北京时间 14:00
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: research-hub
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Run agent
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
+          ARK_API_KEY: ${{ secrets.ARK_API_KEY }}
+        run: python scripts/run_agent.py --stage intraday
+
+      - name: Commit results
+        run: |
+          git config user.name "research-hub-bot"
+          git config user.email "research-hub-bot@users.noreply.github.com"
+          git add -A archive inbox
+          if git diff --cached --quiet; then echo "没有变化"; exit 0; fi
+          git commit -m "intraday $(TZ=Asia/Shanghai date +'%F %H:%M')"
+          git pull --rebase origin "${{ github.ref_name }}"
+          git push

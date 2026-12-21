@@ -1,0 +1,29 @@
+# 每个阶段由哪个 agent 负责。换模型只需要改这个文件。
+# provider 可选：openai | qwen | doubao（见下方 providers）
+# model：填你账号里实际可用的模型名。豆包填火山方舟的"接入点 ID"（形如 ep-xxxxxxxx）。
+# search：是否开启联网搜索。openai 走 web_search 工具，qwen 走 enable_search，豆包默认不开。
+
+stages:
+  morning:
+    provider: qwen
+    model: qwen-plus
+    search: true
+  intraday:
+    provider: doubao
+    model: ""
+    search: false
+  evening:
+    provider: openai
+    model: gpt-5
+    search: true
+
+providers:
+  openai:
+    api_key_env: OPENAI_API_KEY
+    base_url: null
+  qwen:
+    api_key_env: DASHSCOPE_API_KEY
+    base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
+  doubao:
+    api_key_env: ARK_API_KEY
+    base_url: https://ark.cn-beijing.volces.com/api/v3

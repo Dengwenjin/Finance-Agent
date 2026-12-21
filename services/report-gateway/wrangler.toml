@@ -1,0 +1,8 @@
+name = "finance-agent-report-gateway"
+main = "src/index.js"
+compatibility_date = "2026-12-21"
+
+[vars]
+GITHUB_OWNER = "Dengwenjin"
+GITHUB_REPO = "Finance-Agent"
+GITHUB_BRANCH = "master"

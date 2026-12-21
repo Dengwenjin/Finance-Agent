@@ -1,0 +1,4 @@
+# Local development only. Never commit real values.
+GITHUB_TOKEN=replace_with_github_token
+QWEN_TOKEN=replace_with_long_random_token
+DOUBAO_TOKEN=replace_with_another_long_random_token

@@ -143,6 +143,21 @@ def diagnose_bundles(page):
                         excerpt = re.sub(r"""(["'])(?:\\\\.|(?!\\1).){0,500}?\\1""", lambda m: m.group(0) if re.search(r"baseURL|url|method|params|data|headers|timeout", excerpt[max(0,m.start()-80):m.end()+80], re.I) else '"<str>"', excerpt)
                         excerpt = re.sub(r"https?://[^\\s]+", "<absolute-url-redacted>", excerpt)
                         print(f"  http-client marker={marker!r}; excerpt={excerpt[:900]}")
+            # Trace the share-page caller and query-to-API parameter mapping safely.
+            if "indexTest-" in parsed.path:
+                for marker in ("Qrt(", "eu(", "reqGetShareContent", "productType", "URLSearchParams", "location.search"):
+                    pos = 0
+                    hits = 0
+                    while hits < 5:
+                        pos = js.find(marker, pos)
+                        if pos < 0: break
+                        start, end = max(0, pos - 240), min(len(js), pos + len(marker) + 300)
+                        snippet = js[start:end]
+                        snippet = re.sub(r"""(["\'])(?:\\\\.|(?!\\1).){0,500}?\\1""", '"<str>"', snippet)
+                        snippet = re.sub(r"https?://[^\\s\\"\']+", "<url>", snippet)
+                        snippet = re.sub(r"(shareId|token|key)=([^&\\s\\"\']+)", r"\\1=<redacted>", snippet, flags=re.I)
+                        print(f"  share-flow marker={marker!r}; context={snippet[:520]}")
+                        pos += len(marker); hits += 1
             # Emit bounded share-endpoint call-site context; redact unrelated literals.
             if "indexTest-" in parsed.path:
                 for endpoint in ("/assistant/shareRequest", "/assistant/share", "/assistant/doc/shareRequest", "/assistant/doc/share"):

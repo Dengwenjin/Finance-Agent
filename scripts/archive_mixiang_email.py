@@ -110,7 +110,7 @@ def diagnose_bundles(page):
                     if at >= 0:
                         excerpt = js[max(0, at - 180):min(len(js), at + 900)]
                         excerpt = re.sub(r"""(["'])(?:\\\\.|(?!\\1).){0,500}?\\1""", lambda m: m.group(0) if re.search(r"baseURL|url|method|params|data|headers|timeout", excerpt[max(0,m.start()-80):m.end()+80], re.I) else '"<str>"', excerpt)
-                        excerpt = re.sub(r"https?://[^\\s\\"']+", "<absolute-url-redacted>", excerpt)
+                        excerpt = re.sub(r"https?://[^\\s]+", "<absolute-url-redacted>", excerpt)
                         print(f"  http-client marker={marker!r}; excerpt={excerpt[:900]}")
             # Emit bounded share-endpoint call-site context; redact unrelated literals.
             if "indexTest-" in parsed.path:

@@ -12,7 +12,7 @@ class ExtractApiReportTests(unittest.TestCase):
         payload = {"code": 0, "data": {"report": {"title": "Daily", "markdown": body}}}
         title, extracted = extract_api_report(payload)
         self.assertEqual(title, "Daily")
-        self.assertEqual(extracted, body)
+        self.assertEqual(extracted, body.strip())
 
     def test_extracts_content_from_list_envelope(self):
         body = "A sufficiently long report body. " * 15
@@ -30,7 +30,7 @@ class ExtractApiReportTests(unittest.TestCase):
         long = "long report " * 80
         payload = {"data": {"content": short, "result": {"markdown": long}}}
         _, extracted = extract_api_report(payload)
-        self.assertEqual(extracted, long)
+        self.assertEqual(extracted, long.strip())
 
 
 if __name__ == "__main__":

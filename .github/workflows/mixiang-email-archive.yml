@@ -18,6 +18,11 @@ on:
         required: false
         type: boolean
         default: false
+      direct_share_test:
+        description: "仅从邮件提取分享 URL 并用 Chromium 直连诊断，不登录126网页邮箱、不归档"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -42,13 +47,14 @@ jobs:
         if: ${{ github.event_name == 'push' }}
         run: python -m unittest discover -s tests -v
       - name: Install Chromium for browser-based report extraction
-        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_e2e) }}
+        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.run_e2e || inputs.direct_share_test)) }}
         run: |
           python -m pip install --disable-pip-version-check playwright
           python -m playwright install --with-deps chromium
       - name: Fetch and archive Miaoxiang reports
-        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_e2e) }}
+        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.run_e2e || inputs.direct_share_test)) }}
         env:
+          MIXXI_DIRECT_SHARE_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.direct_share_test }}
           MIXXI_EMAIL_USER: ${{ secrets.MIXXI_EMAIL_USER }}
           MIXXI_EMAIL_APP_PASSWORD: ${{ secrets.MIXXI_EMAIL_APP_PASSWORD }}
           MIXXI_DRY_RUN: ${{ github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.dry_run) }}

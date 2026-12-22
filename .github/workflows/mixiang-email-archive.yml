@@ -2,7 +2,7 @@ name: mixiang-email-archive
 
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "45 22 * * *"  # 北京时间每天 06:45，妙想邮件预计 06:30 后到达
   workflow_dispatch:
 
 permissions:

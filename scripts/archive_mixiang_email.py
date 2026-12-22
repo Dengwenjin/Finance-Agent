@@ -201,14 +201,14 @@ def fetch_share_api(share_url):
             keys = sorted(str(k) for k in payload.keys())[:30] if isinstance(payload, dict) else [type(payload).__name__]
             try:
                 title, body = extract_api_report(payload)
-                paragraphs = len([p for p in re.split(r"\\n\\s*\\n", body) if p.strip()])
+                paragraphs = len([p for p in re.split(r"\n\s*\n", body) if p.strip()])
                 print(f"Share API success: host={host}; status={status}; content_type={ctype}; bytes={len(raw)}; top_keys={keys}; title_chars={len(title)}; body_chars={len(body)}; paragraphs={paragraphs}")
                 return title, body, api_url.split("?")[0]
             except Exception as exc:
                 code = payload.get("code") if isinstance(payload, dict) else None
                 api_status = payload.get("status") if isinstance(payload, dict) else None
                 message = payload.get("message") if isinstance(payload, dict) else None
-                message = re.sub(r"[^\\w\\u4e00-\\u9fff .,:;_-]", "", str(message or ""))[:100]
+                message = re.sub(r"[^\w\u4e00-\u9fff .,:;_-]", "", str(message or ""))[:100]
                 print(f"Share API probe: host={host}; status={status}; content_type={ctype}; bytes={len(raw)}; top_keys={keys}; api_code={code}; api_status={api_status}; api_message={message!r}; extraction={type(exc).__name__}")
                 errors.append((host, "no_report_body"))
         except Exception as exc:
@@ -608,7 +608,7 @@ def extract_api_report(payload):
         elif isinstance(node, list):
             nodes.extend(node[:500])
     body = html.unescape(re.sub(r"<[^>]+>", " ", best)).strip()
-    body = re.sub(r"\\n{3,}", "\\n\\n", body)
+    body = re.sub(r"\n{3,}", "\n\n", body)
     if len(body) < 300:
         raise RuntimeError(f"Share API payload did not expose report body (best_candidate_chars={len(body)})")
     return title, body

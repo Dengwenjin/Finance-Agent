@@ -770,7 +770,12 @@ def main():
             if mid in processed and not direct_test: continue
             link=share_link(msg)
             if direct_test:
-                # Isolated diagnostic: direct Chromium navigation only; skip HTTP API and 126 webmail.
+                # Inspect the live share shell and its first-party bundles before Chromium.
+                # Only API paths/host metadata are logged; never print share IDs or report text.
+                share_html, _ = fetch_page(link)
+                diagnose_page(share_html)
+                diagnose_bundles(share_html)
+                # Isolated browser diagnostic: direct Chromium navigation only; skip 126 webmail.
                 title,body,final=fetch_rendered_report(link)
                 paragraphs=len([p for p in re.split(r"\\n\\s*\\n",body) if p.strip()])
                 print(f"DIRECT SHARE TEST PASS: title_chars={len(title)}; body_chars={len(body)}; paragraphs={paragraphs}; final_host={urllib.parse.urlparse(final).hostname}; final_path={urllib.parse.urlparse(final).path}")

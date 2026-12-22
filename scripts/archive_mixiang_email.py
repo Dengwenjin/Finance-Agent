@@ -673,7 +673,9 @@ def main():
             mid=(msg.get("Message-ID") or "").strip() or ("imap-uid-"+uid.decode("ascii","ignore"))
             if mid in processed: continue
             link=share_link(msg)
-            title,body,final=fetch_report_via_126_webmail(link,user,password)
+            # IMAP is the source of the message and share URL; open that URL directly.
+            # Do not log into webmail a second time or depend on its UI rendering.
+            title,body,final=fetch_rendered_report(link)
             dt=mail_date(msg); folder=ROOT/dt.strftime("%Y-%m-%d")
             target=folder/"mixiang_report.md"
             if dry_run:

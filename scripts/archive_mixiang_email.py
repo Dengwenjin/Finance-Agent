@@ -761,3 +761,5 @@ def main():
 if __name__=="__main__":
     try: main()
     except Exception as e: print("ERROR:",e,file=sys.stderr); sys.exit(1)
+
+# [e2e] Explicitly authorized dry-run diagnostics; no archive writes.

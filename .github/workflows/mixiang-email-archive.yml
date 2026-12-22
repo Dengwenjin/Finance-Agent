@@ -57,7 +57,7 @@ jobs:
           MIXXI_DIRECT_SHARE_TEST: ${{ (github.event_name == 'workflow_dispatch' && inputs.direct_share_test) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[direct-share-test]')) }}
           MIXXI_EMAIL_USER: ${{ secrets.MIXXI_EMAIL_USER }}
           MIXXI_EMAIL_APP_PASSWORD: ${{ secrets.MIXXI_EMAIL_APP_PASSWORD }}
-          MIXXI_DRY_RUN: ${{ github.event_name != 'schedule' }}
+          MIXXI_DRY_RUN: ${{ github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.dry_run) }}
         run: python scripts/archive_mixiang_email.py
       - name: Commit archived reports
         if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_e2e && inputs.dry_run == false) }}

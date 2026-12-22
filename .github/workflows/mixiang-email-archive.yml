@@ -1,0 +1,40 @@
+name: mixiang-email-archive
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: research-hub
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Fetch and archive Miaoxiang reports
+        env:
+          MIXXI_EMAIL_USER: ${{ secrets.MIXXI_EMAIL_USER }}
+          MIXXI_EMAIL_APP_PASSWORD: ${{ secrets.MIXXI_EMAIL_APP_PASSWORD }}
+        run: python scripts/archive_mixiang_email.py
+      - name: Commit archived reports
+        run: |
+          git config user.name "research-hub-bot"
+          git config user.email "research-hub-bot@users.noreply.github.com"
+          git add archive/daily archive/mixiang-email-state.json
+          if git diff --cached --quiet; then
+            echo "No new Miaoxiang reports."
+            exit 0
+          fi
+          git commit -m "archive Miaoxiang daily report"
+          git pull --rebase origin "${{ github.ref_name }}"
+          git push

@@ -19,7 +19,7 @@ class ExtractApiReportTests(unittest.TestCase):
         payload = {"data": [{"content": body}]}
         title, extracted = extract_api_report(payload)
         self.assertEqual(title, "妙想 Work 报告")
-        self.assertEqual(extracted, body)
+        self.assertEqual(extracted, body.strip())
 
     def test_rejects_error_payload_without_report(self):
         with self.assertRaisesRegex(RuntimeError, "best_candidate_chars"):

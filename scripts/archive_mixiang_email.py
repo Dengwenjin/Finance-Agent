@@ -197,7 +197,8 @@ def fetch_share_api(share_url):
     ]
     errors = []
     headers = {"User-Agent": "Mozilla/5.0 (compatible; Finance-Agent-MixiangArchive/1.0)",
-               "Accept": "application/json, text/plain, */*", "Referer": "https://ai.eastmoney.com/"}
+               "Accept": "application/json, text/plain, */*", "Referer": "https://ai.eastmoney.com/",
+               "em_base_info": json.dumps({"productType": "mx"}, separators=(",", ":"))}
     for host, api_url in candidates:
         try:
             req = urllib.request.Request(api_url, headers=headers)

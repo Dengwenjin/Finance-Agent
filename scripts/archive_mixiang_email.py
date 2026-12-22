@@ -189,6 +189,7 @@ def build_share_api_candidates(share_id):
         {"shareId": share_id},
     ]
     # Production host and /api prefix are taken from the live first-party frontend bundle.
+    # Keep the write-share route first: its frontend wrapper explicitly maps channelId to key.
     routes = [
         # The live frontend exposes a distinct write-share endpoint using
         # GET /assistant/write/share?key=<channelId>; test this Work-share

@@ -49,6 +49,23 @@ def fetch_page(url):
         charset=r.headers.get_content_charset() or "utf-8"
     return raw.decode(charset,errors="replace"),final
 
+def diagnose_page(page):
+    """Log HTML structure only; never expose report text in public Actions logs."""
+    title_match = re.search(r"<title[^>]*>(.*?)</title>", page, re.I | re.S)
+    title = html.unescape(re.sub(r"<[^>]+>", " ", title_match.group(1))).strip() if title_match else ""
+    scripts = re.findall(r"<script\b[^>]*>", page, re.I)
+    script_srcs = re.findall(r"""<script\b[^>]*?src=["']([^"']+)""", page, re.I)
+    element_ids = re.findall(r"""\bid=["']([^"']{1,100})["']""", page, re.I)
+    keys = sorted(set(re.findall(r"""["']([A-Za-z_$][\w$]{1,50})["']\s*:""", page)))
+    interesting = [k for k in keys if re.search(r"report|content|answer|share|work|task|result|data|detail|markdown", k, re.I)]
+    print("Share page diagnostics:")
+    print(f"  html_chars={len(page)}; title={title[:160]!r}; script_tags={len(scripts)}")
+    print(f"  external_script_count={len(script_srcs)}; script_sources={script_srcs[:20]}")
+    print(f"  element_ids={element_ids[:40]}")
+    print(f"  likely_data_keys={interesting[:80]}")
+    print(f"  has_next_data={'__NEXT_DATA__' in page}; has_nuxt_data={'__NUXT__' in page}; has_json_ld={'application/ld+json' in page}")
+
+
 def report_text(page):
     p=TextParser(); p.feed(page); body=p.text(); title=" ".join(p.title).strip()
     candidates=[]
@@ -147,7 +164,12 @@ def main():
             if parseaddr(dec(msg.get("From")))[1].lower()!=SENDER or dec(msg.get("Subject"))!=SUBJECT: continue
             mid=(msg.get("Message-ID") or "").strip() or ("imap-uid-"+uid.decode("ascii","ignore"))
             if mid in processed: continue
-            link=share_link(msg); page,final=fetch_page(link); title,body=report_text(page)
+            link=share_link(msg); page,final=fetch_page(link)
+            try:
+                title,body=report_text(page)
+            except RuntimeError:
+                diagnose_page(page)
+                raise
             dt=mail_date(msg); folder=ROOT/dt.strftime("%Y-%m-%d")
             target=folder/"mixiang_report.md"
             if dry_run:

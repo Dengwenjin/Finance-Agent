@@ -257,6 +257,16 @@ def fetch_rendered_report(share_url):
     page_events = []
     console_errors = []
     page_errors = []
+    navigation_events = []
+    request_events = []
+    popup_events = []
+
+    def url_summary(url):
+        try:
+            p = urllib.parse.urlparse(url)
+            return (p.scheme, p.hostname, p.path[:160])
+        except Exception:
+            return ("", "", "")
 
     def safe_host(url):
         p = urllib.parse.urlparse(url)
@@ -282,6 +292,10 @@ def fetch_rendered_report(share_url):
                 return
 
         candidate.on("response", on_response)
+        candidate.on("request", lambda req: request_events.append((req.method, url_summary(req.url), req.resource_type)))
+        candidate.on("requestfailed", lambda req: request_events.append(("FAILED", url_summary(req.url), req.failure or "unknown")))
+        candidate.on("framenavigated", lambda frame: navigation_events.append(url_summary(frame.url)) if frame == candidate.main_frame else None)
+        candidate.on("popup", lambda popup: popup_events.append(url_summary(popup.url)))
         candidate.on("pageerror", lambda exc: page_errors.append(type(exc).__name__))
         candidate.on("console", lambda msg: console_errors.append(msg.type) if msg.type == "error" else None)
         candidate.on("close", lambda: page_events.append("page_closed"))
@@ -298,15 +312,21 @@ def fetch_rendered_report(share_url):
         page = context.new_page()
         attach_page(page)
         # Keep the initiating share page alive if its shell attempts window.close().
-        page.add_init_script("try { Object.defineProperty(window, 'close', { configurable: false, value: () => {} }); } catch (_) {}")
+        page.add_init_script("""
+            (() => {
+              try { Object.defineProperty(window, 'close', { configurable: false, value: () => {} }); } catch (_) {}
+              try {
+                const originalOpen = window.open;
+                window.open = function(url, ...args) {
+                  try { console.debug('[FinanceAgent window.open]', String(url || '')); } catch (_) {}
+                  return originalOpen.call(window, url, ...args);
+                };
+              } catch (_) {}
+            })();
+        """)
         try:
             response = page.goto(share_url, wait_until="domcontentloaded", timeout=60000)
             initial_page_url = page.url
-            page.on("framenavigated", lambda frame: page_events.append(
-                "main_frame_navigated:" + (urllib.parse.urlparse(frame.url).hostname or "blank") +
-                urllib.parse.urlparse(frame.url).path[:80]
-            ) if frame == page.main_frame else None)
-            page.on("popup", lambda popup: page_events.append("popup:" + (urllib.parse.urlparse(popup.url).hostname or "blank")))
             if response and response.status >= 400:
                 raise RuntimeError(f"Share page returned HTTP {response.status}")
             try:
@@ -334,10 +354,12 @@ def fetch_rendered_report(share_url):
                     continue
 
             usable = [candidate for candidate in context.pages if safe_host(candidate.url)]
-            print(f"Browser page diagnostics: initial_page_host={urllib.parse.urlparse(initial_page_url).hostname}; "
-                  f"final_page_host={urllib.parse.urlparse(page.url).hostname}; pages={len(context.pages)}; "
-                  f"page_events={page_events[:20]}; usable_first_party_pages={len(usable)}; json_responses={len(responses)}; "
+            print(f"Browser page diagnostics: initial={url_summary(initial_page_url)}; "
+                  f"final={url_summary(page.url)}; pages={len(context.pages)}; page_events={page_events[:20]}; "
+                  f"main_frame_navigations={navigation_events[:30]}; popups={popup_events[:12]}; "
+                  f"usable_first_party_pages={len(usable)}; json_responses={len(responses)}; "
                   f"page_errors={page_errors[:8]}; console_error_count={len(console_errors)}")
+            print(f"Browser request diagnostics (method, scheme/host/path, resource/failure): {request_events[-60:]}")
             if response:
                 nav = response.request
                 chain = []

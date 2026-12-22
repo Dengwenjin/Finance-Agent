@@ -50,6 +50,7 @@ async function githubRequest(url, env, options = {}) {
     ...options,
     headers: {
       accept: "application/vnd.github+json",
+      "user-agent": "Finance-Agent-Report-Gateway",
       authorization: `Bearer ${env.GITHUB_TOKEN}`,
       "x-github-api-version": "2022-11-28",
       "content-type": "application/json",

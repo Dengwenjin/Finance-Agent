@@ -164,37 +164,52 @@ def diagnose_bundles(page):
 
 
 def fetch_share_api(share_url):
-    """Fetch public share payload through the first-party share API; log metadata only."""
+    """Probe the public share API routes inferred from the frontend client; metadata only."""
     parsed = urllib.parse.urlparse(share_url)
     q = urllib.parse.parse_qs(parsed.query)
     share_id = (q.get("shareId") or [""])[0]
     if not share_id:
         raise RuntimeError("Share URL has no shareId")
-    params = {"shareId": share_id}
-    # Preserve only the documented product selector when present; never log its value.
-    product_type = (q.get("productType") or [""])[0]
-    if product_type:
-        params["productType"] = product_type
-    api_url = "https://ai.eastmoney.com/assistant/share?" + urllib.parse.urlencode(params)
+    params = urllib.parse.urlencode({"shareId": share_id})
+    # The frontend HTTP client explicitly sets base_proxy='/api/' for aiServer.
+    # Probe the same-origin proxy route first, then known first-party API origins.
+    candidates = [
+        ("ai.eastmoney.com", "https://ai.eastmoney.com/api/assistant/share?" + params),
+        ("emapptouguzp.eastmoney.com", "https://emapptouguzp.eastmoney.com/api/assistant/share?" + params),
+        ("emapptouguzp.eastmoney.com", "https://emapptouguzp.eastmoney.com/assistant/share?" + params),
+        ("ai.eastmoney.com", "https://ai.eastmoney.com/assistant/share?" + params),
+    ]
+    errors = []
     headers = {"User-Agent": "Mozilla/5.0 (compatible; Finance-Agent-MixiangArchive/1.0)",
-               "Accept": "application/json, text/plain, */*"}
-    if product_type:
-        headers["em_base_info"] = json.dumps({"productType": product_type}, separators=(",", ":"))
-    req = urllib.request.Request(api_url, headers=headers)
-    with urllib.request.urlopen(req, timeout=35) as response:
-        raw = response.read(12 * 1024 * 1024 + 1)
-        status = response.status
-        ctype = response.headers.get("Content-Type", "")
-    if len(raw) > 12 * 1024 * 1024:
-        raise RuntimeError("Share API response exceeds 12 MB")
-    try:
-        payload = json.loads(raw.decode("utf-8", errors="replace"))
-    except Exception:
-        print(f"Share API diagnostic: status={status}; content_type={ctype}; bytes={len(raw)}; json=false")
-        raise RuntimeError("Share API did not return JSON")
-    print(f"Share API diagnostic: status={status}; content_type={ctype}; bytes={len(raw)}; top_keys={sorted(payload.keys())[:40] if isinstance(payload,dict) else type(payload).__name__}")
-    return payload
-
+               "Accept": "application/json, text/plain, */*", "Referer": "https://ai.eastmoney.com/"}
+    for host, api_url in candidates:
+        try:
+            req = urllib.request.Request(api_url, headers=headers)
+            with urllib.request.urlopen(req, timeout=30) as response:
+                raw = response.read(12 * 1024 * 1024 + 1)
+                status = response.status
+                ctype = response.headers.get("Content-Type", "")
+            if len(raw) > 12 * 1024 * 1024:
+                errors.append((host, "oversize"))
+                continue
+            try:
+                payload = json.loads(raw.decode("utf-8", errors="replace"))
+            except Exception:
+                print(f"Share API probe: host={host}; status={status}; content_type={ctype}; bytes={len(raw)}; json=false")
+                errors.append((host, "non_json"))
+                continue
+            keys = sorted(str(k) for k in payload.keys())[:30] if isinstance(payload, dict) else [type(payload).__name__]
+            try:
+                title, body = extract_api_report(payload)
+                paragraphs = len([p for p in re.split(r"\\n\\s*\\n", body) if p.strip()])
+                print(f"Share API success: host={host}; status={status}; content_type={ctype}; bytes={len(raw)}; top_keys={keys}; title_chars={len(title)}; body_chars={len(body)}; paragraphs={paragraphs}")
+                return title, body, api_url.split("?")[0]
+            except Exception as exc:
+                print(f"Share API probe: host={host}; status={status}; content_type={ctype}; bytes={len(raw)}; top_keys={keys}; extraction={type(exc).__name__}")
+                errors.append((host, "no_report_body"))
+        except Exception as exc:
+            errors.append((host, type(exc).__name__))
+    raise RuntimeError("No candidate share API route returned an extractable report (" + ",".join(f"{h}:{e}" for h,e in errors) + ")")
 
 def fetch_rendered_report(share_url):
     """Open the public share page in Chromium and extract its actual rendered/API payload."""
@@ -698,9 +713,12 @@ def main():
             share_html, share_final = fetch_page(link)
             diagnose_page(share_html)
             diagnose_bundles(share_html)
-            # IMAP is the source of the message and share URL; open that URL directly.
-            # Do not log into webmail a second time or depend on its UI rendering.
-            title,body,final=fetch_rendered_report(link)
+            # Prefer the frontend's public share API; browser rendering is a fallback only.
+            try:
+                title,body,final=fetch_share_api(link)
+            except Exception as api_error:
+                print(f"Share API route resolution failed: {type(api_error).__name__}; trying browser fallback")
+                title,body,final=fetch_rendered_report(link)
             dt=mail_date(msg); folder=ROOT/dt.strftime("%Y-%m-%d")
             target=folder/"mixiang_report.md"
             if dry_run:

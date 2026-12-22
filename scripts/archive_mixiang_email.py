@@ -185,16 +185,24 @@ def fetch_share_api(share_url):
     share_id = (q.get("shareId") or [""])[0]
     if not share_id:
         raise RuntimeError("Share URL has no shareId")
-    # The live endpoint requires a String parameter named "key"; map the email shareId to that API key.
-    params = urllib.parse.urlencode({"key": share_id})
-    # The frontend HTTP client explicitly sets base_proxy='/api/' for aiServer.
-    # Probe the same-origin proxy route first, then known first-party API origins.
-    candidates = [
-        ("ai.eastmoney.com", "https://ai.eastmoney.com/api/assistant/share?" + params),
-        ("emapptouguzp.eastmoney.com", "https://emapptouguzp.eastmoney.com/api/assistant/share?" + params),
-        ("emapptouguzp.eastmoney.com", "https://emapptouguzp.eastmoney.com/assistant/share?" + params),
-        ("ai.eastmoney.com", "https://ai.eastmoney.com/assistant/share?" + params),
+    # Frontend share URLs carry shareId; Qrt forwards a parameter object to
+    # GET /assistant/share. Probe both plausible identifier field names and
+    # include product=mx, which the frontend uses to select the public share context.
+    query_variants = [
+        urllib.parse.urlencode({"key": share_id, "product": "mx"}),
+        urllib.parse.urlencode({"shareId": share_id, "product": "mx"}),
+        urllib.parse.urlencode({"key": share_id}),
+        urllib.parse.urlencode({"shareId": share_id}),
     ]
+    # The frontend HTTP client explicitly sets base_proxy='/api/' for aiServer.
+    candidates = []
+    for params in query_variants:
+        candidates.extend([
+            ("ai.eastmoney.com", "https://ai.eastmoney.com/api/assistant/share?" + params),
+            ("emapptouguzp.eastmoney.com", "https://emapptouguzp.eastmoney.com/api/assistant/share?" + params),
+            ("emapptouguzp.eastmoney.com", "https://emapptouguzp.eastmoney.com/assistant/share?" + params),
+            ("ai.eastmoney.com", "https://ai.eastmoney.com/assistant/share?" + params),
+        ])
     errors = []
     headers = {"User-Agent": "Mozilla/5.0 (compatible; Finance-Agent-MixiangArchive/1.0)",
                "Accept": "application/json, text/plain, */*", "Referer": "https://ai.eastmoney.com/",

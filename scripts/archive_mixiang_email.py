@@ -102,6 +102,26 @@ def diagnose_bundles(page):
                         if safe_path and safe_path != "/":
                             candidates.add(safe_path)
             print(f"  bundle={parsed.path}; bytes={len(raw)}; candidate_api_paths={sorted(candidates)[:100]}")
+            # Inspect API host configuration without exposing query values or credentials.
+            if "indexTest-" in parsed.path:
+                host_patterns = [
+                    r"""base_real\\s*[:=]\\s*["'](https?://[^"'\\s]+)["']""",
+                    r"""baseURL\\s*[:=]\\s*["'](https?://[^"'\\s]+)["']""",
+                    r"""(?:api|assistant)[A-Za-z0-9_$]*\\s*[:=]\\s*["'](https?://[^"'\\s]+)["']""",
+                ]
+                hosts = set()
+                for pattern in host_patterns:
+                    for value in re.findall(pattern, js, re.I):
+                        hp = urllib.parse.urlparse(value)
+                        if hp.scheme == "https" and hp.hostname and hp.hostname.endswith("eastmoney.com"):
+                            hosts.add(hp.hostname)
+                print(f"  configured_first_party_api_hosts={sorted(hosts)}")
+                for marker in ("base_real", "miaoxiangWeb", "assistant/share"):
+                    at = js.find(marker)
+                    if at >= 0:
+                        fragment = js[max(0, at-260):min(len(js), at+420)]
+                        found_hosts = re.findall(r"""https?://[A-Za-z0-9.-]*eastmoney\\.com""", fragment)
+                        print(f"  config_context marker={marker}; first_party_hosts={sorted(set(found_hosts))}")
             # Inspect the shared HTTP-client wrapper to identify API base URL and
             # response-envelope behavior; never print arbitrary request data.
             if "indexTest-" in parsed.path:

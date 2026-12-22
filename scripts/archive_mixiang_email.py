@@ -154,8 +154,8 @@ def diagnose_bundles(page):
                         start, end = max(0, pos - 240), min(len(js), pos + len(marker) + 300)
                         snippet = js[start:end]
                         snippet = re.sub(r"""(["\'])(?:\\\\.|(?!\\1).){0,500}?\\1""", '"<str>"', snippet)
-                        snippet = re.sub(r"https?://[^\\s\\"\']+", "<url>", snippet)
-                        snippet = re.sub(r"(shareId|token|key)=([^&\\s\\"\']+)", r"\\1=<redacted>", snippet, flags=re.I)
+                        snippet = re.sub(r"https?://\\S+", "<url>", snippet)
+                        snippet = re.sub(r"(shareId|token|key)=[^&\\s]+", r"\\1=<redacted>", snippet, flags=re.I)
                         print(f"  share-flow marker={marker!r}; context={snippet[:520]}")
                         pos += len(marker); hits += 1
             # Emit bounded share-endpoint call-site context; redact unrelated literals.
@@ -169,7 +169,7 @@ def diagnose_bundles(page):
                         start, end = max(0, pos - 220), min(len(js), pos + len(endpoint) + 260)
                         snippet = js[start:end]
                         snippet = re.sub(r"""(["'])(?:\\.|(?!\\1).){0,500}?\\1""", lambda m: m.group(0) if endpoint in m.group(0) else '"<str>"', snippet)
-                        snippet = re.sub(r"https?://[^\\s\"']+", "<url>", snippet)
+                        snippet = re.sub(r"https?://\\S+", "<url>", snippet)
                         print(f"  callsite {endpoint}: {snippet[:520]}")
                         pos += len(endpoint); hits += 1
         except Exception as exc:

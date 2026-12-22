@@ -10,7 +10,7 @@ archive/
 ├── daily/
 │   └── YYYY-MM-DD/
 │       ├── chatgpt_morning.md
-│       ├── miaoxiang_a_share.md
+│       ├── miaoxiang_overnight.md
 │       ├── doubao_evening.md
 │       └── qwen_us_overnight.md
 ├── hypotheses.md
@@ -31,7 +31,7 @@ archive/
 **维护规则：**
 1. 不要手动编辑、清空或删除该文件。
 2. 不要随意重命名或移动该文件；程序依赖固定路径 `archive/mixiang-email-state.json`。
-3. 不要把它当作历史邮件正文备份。邮件正文保存在对应日期目录的 `miaoxiang_a_share.md` 中。
+3. 不要把它当作历史邮件正文备份。邮件正文保存在对应日期目录的 `miaoxiang_overnight.md` 中。
 4. 只有在维护归档程序、并明确理解去重状态影响时，才应通过程序变更它；正常使用无需人工维护。
 
 如果该文件丢失或其中的记录被清空，程序可能再次处理邮箱中仍在检索范围内的旧邮件。若对应日期的归档文件已经存在，程序会拒绝覆盖并报错，因此不要通过删除状态文件来尝试重新运行归档。
@@ -40,7 +40,7 @@ archive/
 
 `daily/YYYY-MM-DD/` 按报告或邮件对应的北京时间日期存放内容。文件名按来源区分：
 - `chatgpt_morning.md`：ChatGPT 晨报。
-- `miaoxiang_a_share.md`：从126邮箱读取的妙想邮件正文归档及分享链接。
+- `miaoxiang_overnight.md`：从126邮箱读取的妙想邮件正文归档及分享链接。
 - `doubao_evening.md`：豆包盘后内容。
 - `qwen_us_overnight.md`：千问海外隔夜内容。
 

@@ -213,7 +213,7 @@ def fetch_rendered_report(share_url):
                     return
                 payload = response.json()
                 if isinstance(payload, (dict, list)):
-                    responses.append((response.url, payload))
+                    responses.append((response.url, payload, response.status, ctype, length))
             except Exception:
                 return
 
@@ -274,6 +274,27 @@ def fetch_rendered_report(share_url):
                     nav = nav.redirected_from
                 print(f"Browser navigation: initial_status={response.status}; redirect_chain={list(reversed(chain))[:12]}")
 
+            response_summaries = []
+            for response_url, payload, status, ctype, length in responses[:30]:
+                rp = urllib.parse.urlparse(response_url)
+                top_keys = sorted(str(k) for k in payload.keys())[:35] if isinstance(payload, dict) else [type(payload).__name__]
+                candidate_lengths = []
+                stack = [payload]
+                visited = 0
+                while stack and visited < 2000:
+                    node = stack.pop()
+                    visited += 1
+                    if isinstance(node, dict):
+                        for key, value in node.items():
+                            if isinstance(value, str) and any(term in str(key).lower() for term in ("content", "report", "answer", "markdown", "text", "result", "output", "detail")):
+                                candidate_lengths.append((str(key)[:60], len(value)))
+                            elif isinstance(value, (dict, list)):
+                                stack.append(value)
+                    elif isinstance(node, list):
+                        stack.extend(node[:200])
+                response_summaries.append((rp.hostname, rp.path[:160], status, ctype[:80], length, top_keys, sorted(candidate_lengths, key=lambda x: x[1], reverse=True)[:8]))
+            print(f"Browser JSON response diagnostics (paths only; no payload text): {response_summaries[:30]}")
+
             if not usable:
                 page_summaries = []
                 for candidate in context.pages[:8]:
@@ -311,7 +332,7 @@ def fetch_rendered_report(share_url):
 
             best = None
             best_len = 0
-            for _, payload in responses:
+            for _, payload, _, _, _ in responses:
                 try:
                     candidate_title, candidate_body = extract_api_report(payload)
                     if len(candidate_body) > best_len:

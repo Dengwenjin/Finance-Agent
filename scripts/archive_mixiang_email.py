@@ -318,7 +318,10 @@ def fetch_rendered_report(share_url):
               try {
                 const originalOpen = window.open;
                 window.open = function(url, ...args) {
-                  try { console.debug('[FinanceAgent window.open]', String(url || '')); } catch (_) {}
+                  try {
+                    window.__financeAgentOpenCalls = window.__financeAgentOpenCalls || [];
+                    window.__financeAgentOpenCalls.push(String(url || ''));
+                  } catch (_) {}
                   return originalOpen.call(window, url, ...args);
                 };
               } catch (_) {}
@@ -354,6 +357,14 @@ def fetch_rendered_report(share_url):
                     continue
 
             usable = [candidate for candidate in context.pages if safe_host(candidate.url)]
+            open_calls = []
+            for candidate in context.pages:
+                try:
+                    for target in candidate.evaluate("window.__financeAgentOpenCalls || []"):
+                        open_calls.append(url_summary(target))
+                except Exception:
+                    continue
+            print(f"Browser window.open targets (sanitized): {open_calls[:20]}")
             print(f"Browser page diagnostics: initial={url_summary(initial_page_url)}; "
                   f"final={url_summary(page.url)}; pages={len(context.pages)}; page_events={page_events[:20]}; "
                   f"main_frame_navigations={navigation_events[:30]}; popups={popup_events[:12]}; "

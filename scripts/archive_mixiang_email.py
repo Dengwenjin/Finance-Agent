@@ -188,7 +188,10 @@ def build_share_api_candidates(share_id):
         {"key": share_id},
         {"shareId": share_id},
     ]
+    # Production host and /api prefix are taken from the live first-party frontend bundle.
     routes = [
+        ("miaoxiang-to-c.eastmoney.com", "https://miaoxiang-to-c.eastmoney.com/api/assistant/share?"),
+        ("miaoxiang-to-c.eastmoney.com", "https://miaoxiang-to-c.eastmoney.com/assistant/share?"),
         ("ai.eastmoney.com", "https://ai.eastmoney.com/api/assistant/share?"),
         ("emapptouguzp.eastmoney.com", "https://emapptouguzp.eastmoney.com/api/assistant/share?"),
         ("emapptouguzp.eastmoney.com", "https://emapptouguzp.eastmoney.com/assistant/share?"),

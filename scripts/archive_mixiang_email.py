@@ -86,6 +86,8 @@ def mail_date(msg):
     except Exception: return datetime.now(TZ)
 
 def main():
+    dry_run=os.environ.get("MIXXI_DRY_RUN","false").lower() in ("1","true","yes")
+    print("Mode: DRY RUN (no repository writes)" if dry_run else "Mode: ARCHIVE")
     user=os.environ.get("MIXXI_EMAIL_USER","").strip()
     password=os.environ.get("MIXXI_EMAIL_APP_PASSWORD","").strip()
     if not user or not password: raise RuntimeError("Missing mailbox secrets")
@@ -108,16 +110,22 @@ def main():
             mid=(msg.get("Message-ID") or "").strip() or ("imap-uid-"+uid.decode("ascii","ignore"))
             if mid in processed: continue
             link=share_link(msg); page,final=fetch_page(link); title,body=report_text(page)
-            dt=mail_date(msg); folder=ROOT/dt.strftime("%Y-%m-%d"); folder.mkdir(parents=True,exist_ok=True)
+            dt=mail_date(msg); folder=ROOT/dt.strftime("%Y-%m-%d")
             target=folder/"mixiang_report.md"
-            if target.exists(): target=folder/f"mixiang_report_{dt.strftime('%H%M%S')}.md"
-            target.write_text(f"# {title}\n\n- 来源：妙想 Work\n- 邮件日期（北京时间）：{dt:%Y-%m-%d %H:%M:%S}\n- 原始分享链接：{final}\n- 邮件主题：{SUBJECT}\n\n---\n\n{body}\n",encoding="utf-8")
+            if dry_run:
+                print(f"DRY RUN matched {mid}; title={title[:120]!r}; body_chars={len(body)}")
+                print("BODY PREVIEW:\\n"+body[:1200])
+            else:
+                folder.mkdir(parents=True,exist_ok=True)
+                if target.exists(): target=folder/f"mixiang_report_{dt.strftime('%H%M%S')}.md"
+                target.write_text(f"# {title}\n\n- 来源：妙想 Work\n- 邮件日期（北京时间）：{dt:%Y-%m-%d %H:%M:%S}\n- 原始分享链接：{final}\n- 邮件主题：{SUBJECT}\n\n---\n\n{body}\n",encoding="utf-8")
             newly.append(mid); processed.add(mid)
-            print(f"Archived {mid} -> {target}; {len(body)} chars")
-        if newly:
+            if not dry_run: print(f"Archived {mid} -> {target}; {len(body)} chars")
+        if newly and not dry_run:
             STATE.parent.mkdir(parents=True,exist_ok=True)
             STATE.write_text(json.dumps({"processed_message_ids":list(processed)[-500:]},ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
-        else: print("No new matching reports")
+        elif not newly: print("No new matching reports")
+        elif dry_run: print(f"DRY RUN complete: {len(newly)} report(s) verified; nothing written.")
     finally:
         try: m.logout()
         except Exception: pass

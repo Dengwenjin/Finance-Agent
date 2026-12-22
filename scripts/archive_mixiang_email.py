@@ -233,8 +233,16 @@ def fetch_rendered_report(share_url):
         context.on("page", lambda candidate: (page_events.append("new_page"), attach_page(candidate)))
         page = context.new_page()
         attach_page(page)
+        # Keep the initiating share page alive if its shell attempts window.close().
+        page.add_init_script("try { Object.defineProperty(window, 'close', { configurable: false, value: () => {} }); } catch (_) {}")
         try:
             response = page.goto(share_url, wait_until="domcontentloaded", timeout=60000)
+            initial_page_url = page.url
+            page.on("framenavigated", lambda frame: page_events.append(
+                "main_frame_navigated:" + (urllib.parse.urlparse(frame.url).hostname or "blank") +
+                urllib.parse.urlparse(frame.url).path[:80]
+            ) if frame == page.main_frame else None)
+            page.on("popup", lambda popup: page_events.append("popup:" + (urllib.parse.urlparse(popup.url).hostname or "blank")))
             if response and response.status >= 400:
                 raise RuntimeError(f"Share page returned HTTP {response.status}")
             try:
@@ -262,8 +270,9 @@ def fetch_rendered_report(share_url):
                     continue
 
             usable = [candidate for candidate in context.pages if safe_host(candidate.url)]
-            print(f"Browser page diagnostics: pages={len(context.pages)}; page_events={page_events[:12]}; "
-                  f"usable_first_party_pages={len(usable)}; json_responses={len(responses)}; "
+            print(f"Browser page diagnostics: initial_page_host={urllib.parse.urlparse(initial_page_url).hostname}; "
+                  f"final_page_host={urllib.parse.urlparse(page.url).hostname}; pages={len(context.pages)}; "
+                  f"page_events={page_events[:20]}; usable_first_party_pages={len(usable)}; json_responses={len(responses)}; "
                   f"page_errors={page_errors[:8]}; console_error_count={len(console_errors)}")
             if response:
                 nav = response.request

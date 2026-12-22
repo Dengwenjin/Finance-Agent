@@ -746,6 +746,14 @@ def main():
             mid=(msg.get("Message-ID") or "").strip() or ("imap-uid-"+uid.decode("ascii","ignore"))
             if mid in processed: continue
             link=share_link(msg)
+            if os.environ.get("MIXXI_DIRECT_SHARE_TEST","false").lower() in ("1","true","yes"):
+                # Isolated diagnostic: direct Chromium navigation only; skip HTTP API and 126 webmail.
+                title,body,final=fetch_rendered_report(link)
+                paragraphs=len([p for p in re.split(r"\\n\\s*\\n",body) if p.strip()])
+                print(f"DIRECT SHARE TEST PASS: title_chars={len(title)}; body_chars={len(body)}; paragraphs={paragraphs}; final_host={urllib.parse.urlparse(final).hostname}; final_path={urllib.parse.urlparse(final).path}")
+                print("DIRECT SHARE TEST: report content suppressed; no archive or state writes.")
+                newly.append(mid)
+                continue
             # Inspect the public share shell and its first-party bundles before browser rendering.
             # Diagnostics emit API paths/hosts only; never log share identifiers or report content.
             share_html, share_final = fetch_page(link)

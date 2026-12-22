@@ -1,4 +1,5 @@
 name: mixiang-email-archive
+# One-shot navigation diagnostics are triggered by commits marked [direct-share-test].
 
 on:
   push:

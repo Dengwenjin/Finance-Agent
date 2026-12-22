@@ -120,7 +120,7 @@ def main():
             print("No new matching Miaoxiang email found in the last 30 days."); return
         for item in matches:
             dt=item["date"]; folder=ROOT/dt.strftime("%Y-%m-%d")
-            target=folder/"miaoxiang_a_share.md"
+            target=folder/"miaoxiang_overnight.md"
             print(f"Matched email: {dt:%Y-%m-%d %H:%M:%S} +0800; body_chars={len(item['body'])}; share_link_found=true")
             if dry:
                 print(f"DRY RUN: would write {target}; no files changed."); continue

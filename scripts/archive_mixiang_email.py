@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Archive Eastmoney Miaoxiang Work reports linked from a 126 mailbox."""
-import email, html, imaplib, json, os, re, sys, urllib.parse, urllib.request
+import email, hashlib, html, imaplib, json, os, re, sys, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone
 from email.header import decode_header
 from email.utils import parsedate_to_datetime, parseaddr
@@ -184,6 +184,89 @@ def fetch_share_api(share_url):
     print(f"Share API diagnostic: status={status}; content_type={ctype}; bytes={len(raw)}; top_keys={sorted(payload.keys())[:40] if isinstance(payload,dict) else type(payload).__name__}")
     return payload
 
+
+def fetch_rendered_report(share_url):
+    """Open the public share page in Chromium and extract its actual rendered/API payload."""
+    from playwright.sync_api import sync_playwright
+
+    responses = []
+    def safe_host(url):
+        p = urllib.parse.urlparse(url)
+        return p.scheme == "https" and p.hostname and (
+            p.hostname == "eastmoney.com" or p.hostname.endswith(".eastmoney.com")
+        )
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True, args=["--no-sandbox"])
+        page = browser.new_page(
+            user_agent="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            locale="zh-CN",
+            timezone_id="Asia/Shanghai",
+        )
+        def on_response(response):
+            try:
+                if not safe_host(response.url):
+                    return
+                ctype = response.headers.get("content-type", "").lower()
+                if "json" not in ctype or response.status < 200 or response.status >= 300:
+                    return
+                length = int(response.headers.get("content-length", "0") or 0)
+                if length > 12 * 1024 * 1024:
+                    return
+                payload = response.json()
+                if isinstance(payload, (dict, list)):
+                    responses.append((response.url, payload))
+            except Exception:
+                return
+
+        page.on("response", on_response)
+        try:
+            response = page.goto(share_url, wait_until="domcontentloaded", timeout=60000)
+            if response and response.status >= 400:
+                raise RuntimeError(f"Share page returned HTTP {response.status}")
+            try:
+                page.wait_for_load_state("networkidle", timeout=15000)
+            except Exception:
+                pass
+            # Give client-rendered report components time to populate after API responses.
+            try:
+                page.wait_for_function(
+                    "() => document.body && document.body.innerText.trim().length > 300",
+                    timeout=30000,
+                )
+            except Exception:
+                pass
+            title = page.title() or "妙想 Work 报告"
+            final_url = page.url
+            if not safe_host(final_url):
+                raise RuntimeError("Browser ended on a non-Eastmoney destination")
+
+            best = None
+            best_len = 0
+            for _, payload in responses:
+                try:
+                    candidate_title, candidate_body = extract_api_report(payload)
+                    if len(candidate_body) > best_len:
+                        best = (candidate_title, candidate_body)
+                        best_len = len(candidate_body)
+                except Exception:
+                    continue
+            if best:
+                print(f"Browser extraction: JSON responses={len(responses)}; selected_body_chars={best_len}")
+                return best[0], best[1], final_url
+
+            rendered = page.locator("body").inner_text(timeout=10000)
+            rendered = re.sub(r"\\n{3,}", "\\n\\n", rendered).strip()
+            if len(rendered) < 300:
+                raise RuntimeError(
+                    f"Rendered report too short (chars={len(rendered)}; JSON responses={len(responses)})"
+                )
+            print(f"Browser extraction: JSON responses={len(responses)}; rendered_body_chars={len(rendered)}")
+            return title, rendered, final_url
+        finally:
+            browser.close()
+
 def extract_api_report(payload):
     """Extract report text from common API envelopes without logging report content."""
     nodes = [payload]
@@ -307,19 +390,12 @@ def main():
             if parseaddr(dec(msg.get("From")))[1].lower()!=SENDER or dec(msg.get("Subject"))!=SUBJECT: continue
             mid=(msg.get("Message-ID") or "").strip() or ("imap-uid-"+uid.decode("ascii","ignore"))
             if mid in processed: continue
-            link=share_link(msg); page,final=fetch_page(link)
-            try:
-                payload=fetch_share_api(final)
-                title,body=extract_api_report(payload)
-            except Exception as api_error:
-                print(f"Share API extraction diagnostic: {type(api_error).__name__}: {str(api_error)[:240]}")
-                diagnose_page(page)
-                diagnose_bundles(page)
-                raise
+            link=share_link(msg)
+            title,body,final=fetch_rendered_report(link)
             dt=mail_date(msg); folder=ROOT/dt.strftime("%Y-%m-%d")
             target=folder/"mixiang_report.md"
             if dry_run:
-                print(f"DRY RUN matched {mid}; title={title[:120]!r}; body_chars={len(body)}")
+                print(f"DRY RUN matched message_ref={hashlib.sha256(mid.encode()).hexdigest()[:12]}; title={title[:120]!r}; body_chars={len(body)}")
                 print("DRY RUN content preview suppressed; report body is not written or logged.")
             else:
                 folder.mkdir(parents=True,exist_ok=True)

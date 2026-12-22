@@ -41,7 +41,7 @@ jobs:
           MIXXI_DRY_RUN: ${{ github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.dry_run) }}
         run: python scripts/archive_mixiang_email.py
       - name: Commit archived reports
-        if: ${{ env.MIXXI_DRY_RUN != 'true' }}
+        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.dry_run == false) }}
         run: |
           git config user.name "research-hub-bot"
           git config user.email "research-hub-bot@users.noreply.github.com"

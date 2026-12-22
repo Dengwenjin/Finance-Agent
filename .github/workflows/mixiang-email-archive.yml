@@ -1,6 +1,9 @@
 name: mixiang-email-archive
 
 on:
+  push:
+    branches:
+      - feature/mixiang-email-archive
   schedule:
     - cron: "45 22 * * *"  # 北京时间每天 06:45，妙想邮件预计 06:30 后到达
   workflow_dispatch:
@@ -31,7 +34,7 @@ jobs:
         env:
           MIXXI_EMAIL_USER: ${{ secrets.MIXXI_EMAIL_USER }}
           MIXXI_EMAIL_APP_PASSWORD: ${{ secrets.MIXXI_EMAIL_APP_PASSWORD }}
-          MIXXI_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+          MIXXI_DRY_RUN: ${{ github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.dry_run) }}
         run: python scripts/archive_mixiang_email.py
       - name: Commit archived reports
         if: ${{ env.MIXXI_DRY_RUN != 'true' }}

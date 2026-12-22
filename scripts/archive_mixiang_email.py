@@ -69,7 +69,7 @@ def diagnose_page(page):
 
 def diagnose_bundles(page):
     """Inspect approved first-party JS bundles and print only API-like paths."""
-    srcs = re.findall(r"""<script\\b[^>]*?src=["']([^"']+)["']""", page, re.I)
+    srcs = re.findall(r"""<script\b[^>]*?src=["']([^"']+)["']""", page, re.I)
     seen = set()
     print("JavaScript bundle diagnostics:")
     for src in srcs:
@@ -89,8 +89,8 @@ def diagnose_bundles(page):
             # Keep only URL/path literals likely to identify report APIs. Never log query strings.
             candidates = set()
             patterns = [
-                r"""["']((?:https?://[^"'\\s]+)?/[^"'\\s]{1,240})["']""",
-                r"""["']((?:https?://)?(?:[A-Za-z0-9.-]*eastmoney\\.com)/[^"'\\s]{1,240})["']""",
+                r"""["']((?:https?://[^"'\s]+)?/[^"'\s]{1,240})["']""",
+                r"""["']((?:https?://)?(?:[A-Za-z0-9.-]*eastmoney\.com)/[^"'\s]{1,240})["']""",
             ]
             for pattern in patterns:
                 for value in re.findall(pattern, js):

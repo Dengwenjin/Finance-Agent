@@ -744,9 +744,10 @@ def main():
             msg=email.message_from_bytes(parts[0][1])
             if parseaddr(dec(msg.get("From")))[1].lower()!=SENDER or dec(msg.get("Subject"))!=SUBJECT: continue
             mid=(msg.get("Message-ID") or "").strip() or ("imap-uid-"+uid.decode("ascii","ignore"))
-            if mid in processed: continue
+            direct_test=os.environ.get("MIXXI_DIRECT_SHARE_TEST","false").lower() in ("1","true","yes")
+            if mid in processed and not direct_test: continue
             link=share_link(msg)
-            if os.environ.get("MIXXI_DIRECT_SHARE_TEST","false").lower() in ("1","true","yes"):
+            if direct_test:
                 # Isolated diagnostic: direct Chromium navigation only; skip HTTP API and 126 webmail.
                 title,body,final=fetch_rendered_report(link)
                 paragraphs=len([p for p in re.split(r"\\n\\s*\\n",body) if p.strip()])

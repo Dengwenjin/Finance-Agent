@@ -24,7 +24,7 @@ archive/
 `mixiang-email-state.json` 是妙想邮件自动归档程序使用的**去重状态文件**，不是研究报告，也不是普通配置文件。
 
 - `processed_message_ids` 保存已经成功归档处理的邮件唯一标识（Message-ID）。
-- 每次 GitHub Actions 由 ChatGPT 晨报文件推送触发后，归档程序会读取126邮箱，并将新邮件的 Message-ID 与该列表比对。
+- 每次 GitHub Actions 确认有新增 ChatGPT 晨报文件后，归档程序才会读取126邮箱，并将新邮件的 Message-ID 与该列表比对。
 - 已处理过的邮件会被跳过；新邮件归档成功后，其 Message-ID 会写入该文件。
 - 该机制用于避免同一封邮件被重复归档，也避免重复触发时产生重复内容。
 
@@ -48,8 +48,14 @@ archive/
 
 ## 自动归档触发关系
 
-妙想邮件归档工作流监听：
+妙想邮件归档工作流的路径过滤器监听：
 
 `archive/daily/**/chatgpt_morning.md`
 
-因此，只有匹配路径的 ChatGPT 晨报文件推送会触发妙想邮件读取流程。妙想归档文件和 `mixiang-email-state.json` 的提交不会匹配该触发路径，不会因自身提交形成循环触发。
+GitHub 的 push 路径过滤器本身无法区分新增、修改和删除，因此工作流先运行一个轻量 gate 检查本次提交差异：
+- **新增** `chatgpt_morning.md`：放行妙想邮件读取与归档。
+- **修改或删除** 历史晨报：不放行，跳过邮箱读取。
+- 修改其他文件：不会匹配路径过滤器。
+- 妙想归档文件和 `mixiang-email-state.json` 的提交不会匹配晨报路径，不会因自身提交形成循环触发。
+
+因此，修改或删除历史晨报时，GitHub 可能启动 gate 检查，但不会执行连接126邮箱的归档 job。手动 `workflow_dispatch` 仍保留，供排障或补归档使用。

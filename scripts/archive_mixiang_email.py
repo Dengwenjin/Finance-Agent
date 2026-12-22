@@ -122,6 +122,17 @@ def diagnose_bundles(page):
                         fragment = js[max(0, at-260):min(len(js), at+420)]
                         found_hosts = re.findall(r"""https?://[A-Za-z0-9.-]*eastmoney\\.com""", fragment)
                         print(f"  config_context marker={marker}; first_party_hosts={sorted(set(found_hosts))}")
+            # Report first-party host literals and base_real assignment context.
+            # This identifies the configured API origin without exposing query values.
+            if "indexTest-" in parsed.path:
+                all_hosts = sorted(set(re.findall(r"https?://([A-Za-z0-9.-]+\\.eastmoney\\.com)", js)))
+                print(f"  all_first_party_hosts={all_hosts[:100]}")
+                positions = [m.start() for m in re.finditer(r"base_real", js)]
+                for at in positions[:8]:
+                    fragment = js[max(0, at-180):min(len(js), at+260)]
+                    hosts_near = sorted(set(re.findall(r"https?://[A-Za-z0-9.-]+\\.eastmoney\\.com", fragment)))
+                    fragment = re.sub(r"https?://[^\\s\\\"']+", "<url>", fragment)
+                    print(f"  base_real_context hosts={hosts_near}; context={fragment[:360]}")
             # Inspect the shared HTTP-client wrapper to identify API base URL and
             # response-envelope behavior; never print arbitrary request data.
             if "indexTest-" in parsed.path:

@@ -107,6 +107,15 @@ def main():
         print(f"IMAP login status: {login_status}; response: {safe_reply(login_data)}")
         if login_status!="OK":
             raise RuntimeError(f"IMAP login failed (status={login_status}; response={safe_reply(login_data)})")
+        # 网易邮箱 may require an RFC 2971 IMAP ID handshake before mailbox access.
+        # Use fixed, non-sensitive client metadata; never include mailbox credentials.
+        id_status,id_data=m._simple_command(
+            "ID",
+            '("name" "Finance-Agent" "version" "1.0" "vendor" "OpenAI")'
+        )
+        print(f"IMAP ID status: {id_status}; response: {safe_reply(id_data)}")
+        if id_status!="OK":
+            raise RuntimeError(f"IMAP ID handshake failed (status={id_status}; response={safe_reply(id_data)})")
         list_status,mailboxes=m.list()
         print(f"IMAP LIST status: {list_status}")
         if list_status=="OK":

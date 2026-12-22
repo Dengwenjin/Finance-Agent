@@ -3,7 +3,21 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from archive_mixiang_email import extract_api_report
+from archive_mixiang_email import extract_api_report, build_share_api_candidates
+
+
+class ShareApiCandidateTests(unittest.TestCase):
+    def test_builds_ordered_parameter_and_route_matrix(self):
+        candidates = build_share_api_candidates("test-share-id")
+        self.assertEqual(len(candidates), 16)
+        self.assertIn("key=test-share-id", candidates[0][1])
+        self.assertIn("product=mx", candidates[0][1])
+        self.assertIn("shareId=test-share-id", candidates[4][1])
+        self.assertEqual(candidates[0][0], "ai.eastmoney.com")
+
+    def test_rejects_empty_share_id(self):
+        with self.assertRaises(ValueError):
+            build_share_api_candidates("")
 
 
 class ExtractApiReportTests(unittest.TestCase):

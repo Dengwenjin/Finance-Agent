@@ -755,8 +755,17 @@ def main():
             try:
                 title,body,final=fetch_share_api(link)
             except Exception as api_error:
-                print(f"Share API route resolution failed: {type(api_error).__name__}; trying browser fallback")
-                title,body,final=fetch_rendered_report(link)
+                print(f"Share API route resolution failed: {type(api_error).__name__}; trying authenticated 126 webmail context")
+                try:
+                    # The public API may require the same first-party auth context
+                    # as the signed-in webmail page. Use the exact matched email
+                    # anchor; stop if the provider presents an interactive challenge.
+                    title,body,final=fetch_report_via_126_webmail(
+                        link, user, password
+                    )
+                except Exception as webmail_error:
+                    print(f"126 webmail extraction failed: {type(webmail_error).__name__}; trying public browser fallback")
+                    title,body,final=fetch_rendered_report(link)
             dt=mail_date(msg); folder=ROOT/dt.strftime("%Y-%m-%d")
             target=folder/"mixiang_report.md"
             if dry_run:

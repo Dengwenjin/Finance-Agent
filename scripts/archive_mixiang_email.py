@@ -185,7 +185,8 @@ def fetch_share_api(share_url):
     share_id = (q.get("shareId") or [""])[0]
     if not share_id:
         raise RuntimeError("Share URL has no shareId")
-    params = urllib.parse.urlencode({"shareId": share_id})
+    # The live endpoint requires a String parameter named "key"; map the email shareId to that API key.
+    params = urllib.parse.urlencode({"key": share_id})
     # The frontend HTTP client explicitly sets base_proxy='/api/' for aiServer.
     # Probe the same-origin proxy route first, then known first-party API origins.
     candidates = [

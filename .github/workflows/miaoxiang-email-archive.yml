@@ -1,7 +1,8 @@
 name: miaoxiang-email-archive
 
 on:
-  # ChatGPT 每日晨报成功归档后，自动读取妙想邮件。
+  # ChatGPT 晨报路径有新增文件时，才执行后续妙想邮件读取。
+  # GitHub paths 无法区分新增/修改/删除，因此由 gate job 再检查 diff-filter=A。
   push:
     branches:
       - master
@@ -17,16 +18,55 @@ on:
         default: true
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: miaoxiang-email-archive
   cancel-in-progress: false
 
 jobs:
+  gate:
+    # 手动运行不经过新增文件判断；push 事件只放行真正新增的晨报文件。
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    outputs:
+      should_archive: ${{ steps.check.outputs.should_archive }}
+    steps:
+      - name: Checkout pushed commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.after }}
+          fetch-depth: 0
+      - name: Check for newly added ChatGPT morning report
+        id: check
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.event.after }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$BEFORE_SHA" =~ ^0+$ ]]; then
+            changed="$(git diff-tree --root --no-commit-id --name-only --diff-filter=A -r "$AFTER_SHA")"
+          else
+            changed="$(git diff --name-only --diff-filter=A "$BEFORE_SHA" "$AFTER_SHA" -- 'archive/daily/**/chatgpt_morning.md')"
+          fi
+
+          if grep -Eq '^archive/daily/.+/chatgpt_morning\.md$' <<< "$changed"; then
+            echo "A new ChatGPT morning report was added."
+            echo "should_archive=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No newly added ChatGPT morning report; mailbox read will be skipped."
+            echo "should_archive=false" >> "$GITHUB_OUTPUT"
+          fi
+
   archive:
+    # push 仅在 gate 检测到新增晨报文件时读取邮箱；手动运行仍可用。
+    if: ${{ always() && (github.event_name == 'workflow_dispatch' || (needs.gate.result == 'success' && needs.gate.outputs.should_archive == 'true')) }}
+    needs: [gate]
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
       - name: Checkout master
         uses: actions/checkout@v4

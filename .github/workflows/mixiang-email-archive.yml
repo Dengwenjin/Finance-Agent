@@ -1,5 +1,6 @@
 name: mixiang-email-archive
 # One-shot navigation diagnostics are triggered by commits marked [direct-share-test].
+# [direct-share-test] Capture frontend bundle API routes before Chromium probe.
 
 on:
   push:

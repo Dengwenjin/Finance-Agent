@@ -682,6 +682,11 @@ def main():
             mid=(msg.get("Message-ID") or "").strip() or ("imap-uid-"+uid.decode("ascii","ignore"))
             if mid in processed: continue
             link=share_link(msg)
+            # Inspect the public share shell and its first-party bundles before browser rendering.
+            # Diagnostics emit API paths/hosts only; never log share identifiers or report content.
+            share_html, share_final = fetch_page(link)
+            diagnose_page(share_html)
+            diagnose_bundles(share_html)
             # IMAP is the source of the message and share URL; open that URL directly.
             # Do not log into webmail a second time or depend on its UI rendering.
             title,body,final=fetch_rendered_report(link)

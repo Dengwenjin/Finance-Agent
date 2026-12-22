@@ -52,7 +52,7 @@ jobs:
           python -m pip install --disable-pip-version-check playwright
           python -m playwright install --with-deps chromium
       - name: Fetch and archive Miaoxiang reports
-        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.run_e2e || inputs.direct_share_test)) }}
+        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.run_e2e || inputs.direct_share_test)) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[direct-share-test]')) }}
         env:
           MIXXI_DIRECT_SHARE_TEST: ${{ (github.event_name == 'workflow_dispatch' && inputs.direct_share_test) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[direct-share-test]')) }}
           MIXXI_EMAIL_USER: ${{ secrets.MIXXI_EMAIL_USER }}

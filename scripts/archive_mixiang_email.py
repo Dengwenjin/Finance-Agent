@@ -205,7 +205,11 @@ def fetch_share_api(share_url):
                 print(f"Share API success: host={host}; status={status}; content_type={ctype}; bytes={len(raw)}; top_keys={keys}; title_chars={len(title)}; body_chars={len(body)}; paragraphs={paragraphs}")
                 return title, body, api_url.split("?")[0]
             except Exception as exc:
-                print(f"Share API probe: host={host}; status={status}; content_type={ctype}; bytes={len(raw)}; top_keys={keys}; extraction={type(exc).__name__}")
+                code = payload.get("code") if isinstance(payload, dict) else None
+                api_status = payload.get("status") if isinstance(payload, dict) else None
+                message = payload.get("message") if isinstance(payload, dict) else None
+                message = re.sub(r"[^\\w\\u4e00-\\u9fff .,:;_-]", "", str(message or ""))[:100]
+                print(f"Share API probe: host={host}; status={status}; content_type={ctype}; bytes={len(raw)}; top_keys={keys}; api_code={code}; api_status={api_status}; api_message={message!r}; extraction={type(exc).__name__}")
                 errors.append((host, "no_report_body"))
         except Exception as exc:
             errors.append((host, type(exc).__name__))

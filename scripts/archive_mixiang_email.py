@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""Archive Eastmoney Miaoxiang Work reports linked from a 126 mailbox."""
+import email, html, imaplib, json, os, re, sys, urllib.parse, urllib.request
+from datetime import datetime, timedelta, timezone
+from email.header import decode_header
+from email.utils import parsedate_to_datetime, parseaddr
+from html.parser import HTMLParser
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+IMAP_HOST, IMAP_PORT = "imap.126.com", 993
+SENDER = "ai@eastmoney.com"
+SUBJECT = "【妙想work】【妙想】通知：您的妙想Work定时任务已完成（A股24小时内公告和投资活动记录）"
+STATE = Path("archive/mixiang-email-state.json")
+ROOT = Path("archive/daily")
+TZ = ZoneInfo("Asia/Shanghai")
+
+def dec(v):
+    if not v: return ""
+    out=[]
+    for x, enc in decode_header(v):
+        out.append(x.decode(enc or "utf-8", errors="replace") if isinstance(x,bytes) else x)
+    return "".join(out).strip()
+
+class TextParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True); self.parts=[]; self.hidden=0; self.title=[]; self.in_title=False
+    def handle_starttag(self,t,a):
+        if t in ("script","style","noscript","svg"): self.hidden+=1
+        if t=="title": self.in_title=True
+        if t in ("p","div","section","article","br","li","tr","h1","h2","h3"): self.parts.append("\n")
+    def handle_endtag(self,t):
+        if t in ("script","style","noscript","svg") and self.hidden: self.hidden-=1
+        if t=="title": self.in_title=False
+        if t in ("p","div","section","article","li","tr"): self.parts.append("\n")
+    def handle_data(self,d):
+        if self.in_title: self.title.append(d)
+        if not self.hidden and d.strip(): self.parts.append(d.strip())
+    def text(self):
+        return "\n".join(re.sub(r"\s+"," ",x).strip() for x in self.parts if x.strip())
+
+def fetch_page(url):
+    req=urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0 (compatible; Finance-Agent-MixiangArchive/1.0)","Accept":"text/html,application/xhtml+xml"})
+    with urllib.request.urlopen(req,timeout=35) as r:
+        final=r.geturl(); p=urllib.parse.urlparse(final)
+        if p.scheme!="https" or p.hostname!="ai.eastmoney.com": raise RuntimeError("Unexpected redirect destination: "+final)
+        raw=r.read(8*1024*1024+1)
+        if len(raw)>8*1024*1024: raise RuntimeError("Share page exceeds 8 MB")
+        charset=r.headers.get_content_charset() or "utf-8"
+    return raw.decode(charset,errors="replace"),final
+
+def report_text(page):
+    p=TextParser(); p.feed(page); body=p.text(); title=" ".join(p.title).strip()
+    candidates=[]
+    pat=r'"(?:content|reportContent|markdown|answer|output|text)"\s*:\s*"((?:\\.|[^"\\]){100,})"'
+    for m in re.finditer(pat,page,re.I|re.S):
+        raw=m.group(1)
+        try: val=json.loads('"'+raw+'"')
+        except Exception: val=raw.replace("\\n","\n").replace("\\r","")
+        candidates.append(re.sub(r"<[^>]+>"," ",html.unescape(val)))
+    if candidates and len(max(candidates,key=len))>len(body): body=max(candidates,key=len)
+    body=html.unescape(re.sub(r"\n{3,}","\n\n",body)).strip()
+    if len(body)<300: raise RuntimeError(f"Extracted page text too short ({len(body)} chars); likely JS-rendered or blocked")
+    return title or "妙想 Work 报告",body
+
+def share_link(msg):
+    found=[]
+    for part in msg.walk():
+        if part.get_content_maintype()=="multipart" or part.get_content_disposition()=="attachment": continue
+        raw=part.get_payload(decode=True)
+        if raw is None: continue
+        txt=raw.decode(part.get_content_charset() or "utf-8",errors="replace")
+        found += re.findall(r'https?://[^"\'\s<>]+',txt,re.I)
+        if part.get_content_type()=="text/html": found += re.findall(r'href=["\']([^"\']+)["\']',txt,re.I)
+    for u in found:
+        u=html.unescape(u).rstrip(").,;，。")
+        p=urllib.parse.urlparse(u)
+        if p.scheme=="https" and p.hostname=="ai.eastmoney.com" and p.path.rstrip("/") == "/workShare": return u
+    raise RuntimeError("Matching email has no ai.eastmoney.com/workShare URL")
+
+def mail_date(msg):
+    try:
+        d=parsedate_to_datetime(msg.get("Date"))
+        if d.tzinfo is None: d=d.replace(tzinfo=timezone.utc)
+        return d.astimezone(TZ)
+    except Exception: return datetime.now(TZ)
+
+def main():
+    user=os.environ.get("MIXXI_EMAIL_USER","").strip()
+    password=os.environ.get("MIXXI_EMAIL_APP_PASSWORD","").strip()
+    if not user or not password: raise RuntimeError("Missing mailbox secrets")
+    state=json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {"processed_message_ids":[]}
+    processed=set(state.get("processed_message_ids",[]))
+    m=imaplib.IMAP4_SSL(IMAP_HOST,IMAP_PORT); newly=[]
+    try:
+        m.login(user,password)
+        if m.select("INBOX",readonly=True)[0]!="OK": raise RuntimeError("Cannot select INBOX")
+        since=(datetime.now(TZ)-timedelta(days=30)).strftime("%d-%b-%Y")
+        status,data=m.uid("search",None,"SINCE",since)
+        if status!="OK": raise RuntimeError("IMAP search failed")
+        uids=data[0].split() if data and data[0] else []
+        print(f"Scanned {len(uids)} inbox messages from last 30 days")
+        for uid in uids:
+            status,parts=m.uid("fetch",uid,"(RFC822)")
+            if status!="OK" or not parts or not isinstance(parts[0],tuple): continue
+            msg=email.message_from_bytes(parts[0][1])
+            if parseaddr(dec(msg.get("From")))[1].lower()!=SENDER or dec(msg.get("Subject"))!=SUBJECT: continue
+            mid=(msg.get("Message-ID") or "").strip() or ("imap-uid-"+uid.decode("ascii","ignore"))
+            if mid in processed: continue
+            link=share_link(msg); page,final=fetch_page(link); title,body=report_text(page)
+            dt=mail_date(msg); folder=ROOT/dt.strftime("%Y-%m-%d"); folder.mkdir(parents=True,exist_ok=True)
+            target=folder/"mixiang_report.md"
+            if target.exists(): target=folder/f"mixiang_report_{dt.strftime('%H%M%S')}.md"
+            target.write_text(f"# {title}\n\n- 来源：妙想 Work\n- 邮件日期（北京时间）：{dt:%Y-%m-%d %H:%M:%S}\n- 原始分享链接：{final}\n- 邮件主题：{SUBJECT}\n\n---\n\n{body}\n",encoding="utf-8")
+            newly.append(mid); processed.add(mid)
+            print(f"Archived {mid} -> {target}; {len(body)} chars")
+        if newly:
+            STATE.parent.mkdir(parents=True,exist_ok=True)
+            STATE.write_text(json.dumps({"processed_message_ids":list(processed)[-500:]},ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+        else: print("No new matching reports")
+    finally:
+        try: m.logout()
+        except Exception: pass
+
+if __name__=="__main__":
+    try: main()
+    except Exception as e: print("ERROR:",e,file=sys.stderr); sys.exit(1)

@@ -190,6 +190,11 @@ def build_share_api_candidates(share_id):
     ]
     # Production host and /api prefix are taken from the live first-party frontend bundle.
     routes = [
+        # The live frontend exposes a distinct write-share endpoint using
+        # GET /assistant/write/share?key=<channelId>; test this Work-share
+        # contract before the generic chat-share endpoint.
+        ("miaoxiang-to-c.eastmoney.com", "https://miaoxiang-to-c.eastmoney.com/api/assistant/write/share?"),
+        ("miaoxiang-to-c.eastmoney.com", "https://miaoxiang-to-c.eastmoney.com/assistant/write/share?"),
         ("miaoxiang-to-c.eastmoney.com", "https://miaoxiang-to-c.eastmoney.com/api/assistant/share?"),
         ("miaoxiang-to-c.eastmoney.com", "https://miaoxiang-to-c.eastmoney.com/assistant/share?"),
         ("ai.eastmoney.com", "https://ai.eastmoney.com/api/assistant/share?"),

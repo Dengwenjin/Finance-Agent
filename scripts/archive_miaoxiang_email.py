@@ -59,9 +59,9 @@ def share_link(msg):
     for part in msg.walk():
         if part.get_content_maintype() == "multipart" or part.get_content_disposition() == "attachment": continue
         value=part_text(part)
-        found += re.findall(r'https?://[^"\'\s<>]+', value, re.I)
+        found += re.findall(r"""https?://[^"'\\s<>]+""", value, re.I)
         if part.get_content_type() == "text/html":
-            found += re.findall(r'href=["\']([^"\']+)["\']', value, re.I)
+            found += re.findall(r"""href=["']([^"']+)["']""", value, re.I)
     for url in found:
         url=html.unescape(url).rstrip(").,;，。")
         if re.match(r"^https://ai\.eastmoney\.com/workShare(?:\?|$)", url): return url

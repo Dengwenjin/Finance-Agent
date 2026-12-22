@@ -114,7 +114,13 @@ def main():
             for item in (mailboxes or [])[:40]:
                 print("IMAP mailbox:",safe_reply(item))
         select_status,select_data=m.select("INBOX",readonly=True)
-        print(f"IMAP SELECT INBOX status: {select_status}; response: {safe_reply(select_data)}")
+        print(f"IMAP EXAMINE INBOX (read-only) status: {select_status}; response: {safe_reply(select_data)}")
+        if select_status!="OK":
+            # Some IMAP servers reject EXAMINE but permit SELECT. SELECT alone does
+            # not alter messages; all subsequent message fetches use BODY.PEEK[].
+            print("Read-only EXAMINE rejected; testing SELECT with non-mutating BODY.PEEK fetches only.")
+            select_status,select_data=m.select("INBOX",readonly=False)
+            print(f"IMAP SELECT INBOX status: {select_status}; response: {safe_reply(select_data)}")
         if select_status!="OK":
             raise RuntimeError(f"Cannot select INBOX (status={select_status}; response={safe_reply(select_data)})")
         since=(datetime.now(TZ)-timedelta(days=30)).strftime("%d-%b-%Y")
@@ -123,7 +129,7 @@ def main():
         uids=data[0].split() if data and data[0] else []
         print(f"Scanned {len(uids)} inbox messages from last 30 days")
         for uid in uids:
-            status,parts=m.uid("fetch",uid,"(RFC822)")
+            status,parts=m.uid("fetch",uid,"(BODY.PEEK[])")
             if status!="OK" or not parts or not isinstance(parts[0],tuple): continue
             msg=email.message_from_bytes(parts[0][1])
             if parseaddr(dec(msg.get("From")))[1].lower()!=SENDER or dec(msg.get("Subject"))!=SUBJECT: continue

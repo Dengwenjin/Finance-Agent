@@ -66,6 +66,48 @@ def diagnose_page(page):
     print(f"  has_next_data={'__NEXT_DATA__' in page}; has_nuxt_data={'__NUXT__' in page}; has_json_ld={'application/ld+json' in page}")
 
 
+
+def diagnose_bundles(page):
+    """Inspect approved first-party JS bundles and print only API-like paths."""
+    srcs = re.findall(r"""<script\\b[^>]*?src=["']([^"']+)["']""", page, re.I)
+    seen = set()
+    print("JavaScript bundle diagnostics:")
+    for src in srcs:
+        absolute = urllib.parse.urljoin("https://ai.eastmoney.com/", html.unescape(src))
+        parsed = urllib.parse.urlparse(absolute)
+        if parsed.scheme != "https" or parsed.hostname != "ai-oss.eastmoney.com" or absolute in seen:
+            continue
+        seen.add(absolute)
+        try:
+            req = urllib.request.Request(absolute, headers={"User-Agent": "Mozilla/5.0 Finance-Agent"})
+            with urllib.request.urlopen(req, timeout=25) as response:
+                raw = response.read(15 * 1024 * 1024 + 1)
+            if len(raw) > 15 * 1024 * 1024:
+                print(f"  bundle={parsed.path}; size=>15MB (skipped)")
+                continue
+            js = raw.decode("utf-8", errors="replace")
+            # Keep only URL/path literals likely to identify report APIs. Never log query strings.
+            candidates = set()
+            patterns = [
+                r"""["']((?:https?://[^"'\\s]+)?/[^"'\\s]{1,240})["']""",
+                r"""["']((?:https?://)?(?:[A-Za-z0-9.-]*eastmoney\\.com)/[^"'\\s]{1,240})["']""",
+            ]
+            for pattern in patterns:
+                for value in re.findall(pattern, js):
+                    value = value.replace("\\/", "/")
+                    low = value.lower()
+                    if any(k in low for k in ("api", "share", "work", "report", "task", "content", "detail", "result")):
+                        p = urllib.parse.urlparse(value if "://" in value else "https://placeholder.invalid" + value)
+                        safe_path = p.path[:200]
+                        if safe_path and safe_path != "/":
+                            candidates.add(safe_path)
+            print(f"  bundle={parsed.path}; bytes={len(raw)}; candidate_api_paths={sorted(candidates)[:100]}")
+        except Exception as exc:
+            print(f"  bundle={parsed.path}; fetch_error={type(exc).__name__}: {str(exc)[:160]}")
+    if not seen:
+        print("  no approved first-party JS bundles found")
+
+
 def report_text(page):
     p=TextParser(); p.feed(page); body=p.text(); title=" ".join(p.title).strip()
     candidates=[]
@@ -169,6 +211,7 @@ def main():
                 title,body=report_text(page)
             except RuntimeError:
                 diagnose_page(page)
+                diagnose_bundles(page)
                 raise
             dt=mail_date(msg); folder=ROOT/dt.strftime("%Y-%m-%d")
             target=folder/"mixiang_report.md"

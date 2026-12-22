@@ -102,6 +102,16 @@ def diagnose_bundles(page):
                         if safe_path and safe_path != "/":
                             candidates.add(safe_path)
             print(f"  bundle={parsed.path}; bytes={len(raw)}; candidate_api_paths={sorted(candidates)[:100]}")
+            # Inspect the shared HTTP-client wrapper to identify API base URL and
+            # response-envelope behavior; never print arbitrary request data.
+            if "indexTest-" in parsed.path:
+                for marker in ("function qe(", "const qe=", "let qe=", "baseURL:", "baseURL="):
+                    at = js.find(marker)
+                    if at >= 0:
+                        excerpt = js[max(0, at - 180):min(len(js), at + 900)]
+                        excerpt = re.sub(r"""(["'])(?:\\\\.|(?!\\1).){0,500}?\\1""", lambda m: m.group(0) if re.search(r"baseURL|url|method|params|data|headers|timeout", excerpt[max(0,m.start()-80):m.end()+80], re.I) else '"<str>"', excerpt)
+                        excerpt = re.sub(r"https?://[^\\s\\"']+", "<absolute-url-redacted>", excerpt)
+                        print(f"  http-client marker={marker!r}; excerpt={excerpt[:900]}")
             # Emit bounded share-endpoint call-site context; redact unrelated literals.
             if "indexTest-" in parsed.path:
                 for endpoint in ("/assistant/shareRequest", "/assistant/share", "/assistant/doc/shareRequest", "/assistant/doc/share"):

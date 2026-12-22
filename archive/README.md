@@ -1,0 +1,55 @@
+# Archive 归档目录说明
+
+本目录保存研究简报、自动归档内容，以及少量供归档程序维护的状态数据。
+
+## 目录结构
+
+```text
+archive/
+├── README.md
+├── daily/
+│   └── YYYY-MM-DD/
+│       ├── chatgpt_morning.md
+│       ├── miaoxiang_a_share.md
+│       ├── doubao_evening.md
+│       └── qwen_us_overnight.md
+├── hypotheses.md
+└── mixiang-email-state.json
+```
+
+实际每天生成哪些文件，取决于当天各信息源是否有新内容；上图是文件类型示意，不代表每天都会齐全。
+
+## 重要：不要手动修改或删除 mixiang-email-state.json
+
+`mixiang-email-state.json` 是妙想邮件自动归档程序使用的**去重状态文件**，不是研究报告，也不是普通配置文件。
+
+- `processed_message_ids` 保存已经成功归档处理的邮件唯一标识（Message-ID）。
+- 每次 GitHub Actions 由 ChatGPT 晨报文件推送触发后，归档程序会读取126邮箱，并将新邮件的 Message-ID 与该列表比对。
+- 已处理过的邮件会被跳过；新邮件归档成功后，其 Message-ID 会写入该文件。
+- 该机制用于避免同一封邮件被重复归档，也避免重复触发时产生重复内容。
+
+**维护规则：**
+1. 不要手动编辑、清空或删除该文件。
+2. 不要随意重命名或移动该文件；程序依赖固定路径 `archive/mixiang-email-state.json`。
+3. 不要把它当作历史邮件正文备份。邮件正文保存在对应日期目录的 `miaoxiang_a_share.md` 中。
+4. 只有在维护归档程序、并明确理解去重状态影响时，才应通过程序变更它；正常使用无需人工维护。
+
+如果该文件丢失或其中的记录被清空，程序可能再次处理邮箱中仍在检索范围内的旧邮件。若对应日期的归档文件已经存在，程序会拒绝覆盖并报错，因此不要通过删除状态文件来尝试重新运行归档。
+
+## daily 日期目录
+
+`daily/YYYY-MM-DD/` 按报告或邮件对应的北京时间日期存放内容。文件名按来源区分：
+- `chatgpt_morning.md`：ChatGPT 晨报。
+- `miaoxiang_a_share.md`：从126邮箱读取的妙想邮件正文归档及分享链接。
+- `doubao_evening.md`：豆包盘后内容。
+- `qwen_us_overnight.md`：千问海外隔夜内容。
+
+临时测试文件不应长期留在正式日期归档目录中。
+
+## 自动归档触发关系
+
+妙想邮件归档工作流监听：
+
+`archive/daily/**/chatgpt_morning.md`
+
+因此，只有匹配路径的 ChatGPT 晨报文件推送会触发妙想邮件读取流程。妙想归档文件和 `mixiang-email-state.json` 的提交不会匹配该触发路径，不会因自身提交形成循环触发。

@@ -30,7 +30,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Fast validation (push only)
+        if: ${{ github.event_name == 'push' }}
+        run: python -m py_compile scripts/archive_mixiang_email.py
       - name: Fetch and archive Miaoxiang reports
+        if: ${{ github.event_name != 'push' }}
         env:
           MIXXI_EMAIL_USER: ${{ secrets.MIXXI_EMAIL_USER }}
           MIXXI_EMAIL_APP_PASSWORD: ${{ secrets.MIXXI_EMAIL_APP_PASSWORD }}

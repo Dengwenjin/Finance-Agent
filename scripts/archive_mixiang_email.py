@@ -239,6 +239,16 @@ def fetch_rendered_report(share_url):
                 pass
             title = page.title() or "妙想 Work 报告"
             final_url = page.url
+            # Log redirect metadata only: host and path, never query parameters/share IDs.
+            nav = response.request if response else None
+            chain = []
+            while nav is not None:
+                pu = urllib.parse.urlparse(nav.url)
+                chain.append((pu.hostname or "", pu.path[:160]))
+                nav = nav.redirected_from
+            print(f"Browser navigation: initial_status={response.status if response else 'none'}; redirect_chain={list(reversed(chain))[:12]}")
+            final_parts = urllib.parse.urlparse(final_url)
+            print(f"Browser final destination: host={final_parts.hostname}; path={final_parts.path[:160]}; first_party={bool(safe_host(final_url))}")
             if not safe_host(final_url):
                 raise RuntimeError("Browser ended on a non-Eastmoney destination")
 

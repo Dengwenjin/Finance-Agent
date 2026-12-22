@@ -178,6 +178,29 @@ def diagnose_bundles(page):
         print("  no approved first-party JS bundles found")
 
 
+def build_share_api_candidates(share_id):
+    """Build deterministic, ordered candidate URLs; pure and safe to unit-test."""
+    if not isinstance(share_id, str) or not share_id.strip():
+        raise ValueError("share_id must be a non-empty string")
+    query_variants = [
+        {"key": share_id, "product": "mx"},
+        {"shareId": share_id, "product": "mx"},
+        {"key": share_id},
+        {"shareId": share_id},
+    ]
+    routes = [
+        ("ai.eastmoney.com", "https://ai.eastmoney.com/api/assistant/share?"),
+        ("emapptouguzp.eastmoney.com", "https://emapptouguzp.eastmoney.com/api/assistant/share?"),
+        ("emapptouguzp.eastmoney.com", "https://emapptouguzp.eastmoney.com/assistant/share?"),
+        ("ai.eastmoney.com", "https://ai.eastmoney.com/assistant/share?"),
+    ]
+    return [
+        (host, base + urllib.parse.urlencode(params))
+        for params in query_variants
+        for host, base in routes
+    ]
+
+
 def fetch_share_api(share_url):
     """Probe the public share API routes inferred from the frontend client; metadata only."""
     parsed = urllib.parse.urlparse(share_url)
@@ -188,21 +211,7 @@ def fetch_share_api(share_url):
     # Frontend share URLs carry shareId; Qrt forwards a parameter object to
     # GET /assistant/share. Probe both plausible identifier field names and
     # include product=mx, which the frontend uses to select the public share context.
-    query_variants = [
-        urllib.parse.urlencode({"key": share_id, "product": "mx"}),
-        urllib.parse.urlencode({"shareId": share_id, "product": "mx"}),
-        urllib.parse.urlencode({"key": share_id}),
-        urllib.parse.urlencode({"shareId": share_id}),
-    ]
-    # The frontend HTTP client explicitly sets base_proxy='/api/' for aiServer.
-    candidates = []
-    for params in query_variants:
-        candidates.extend([
-            ("ai.eastmoney.com", "https://ai.eastmoney.com/api/assistant/share?" + params),
-            ("emapptouguzp.eastmoney.com", "https://emapptouguzp.eastmoney.com/api/assistant/share?" + params),
-            ("emapptouguzp.eastmoney.com", "https://emapptouguzp.eastmoney.com/assistant/share?" + params),
-            ("ai.eastmoney.com", "https://ai.eastmoney.com/assistant/share?" + params),
-        ])
+    candidates = build_share_api_candidates(share_id)
     errors = []
     headers = {"User-Agent": "Mozilla/5.0 (compatible; Finance-Agent-MixiangArchive/1.0)",
                "Accept": "application/json, text/plain, */*", "Referer": "https://ai.eastmoney.com/",

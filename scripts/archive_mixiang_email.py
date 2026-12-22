@@ -102,6 +102,20 @@ def diagnose_bundles(page):
                         if safe_path and safe_path != "/":
                             candidates.add(safe_path)
             print(f"  bundle={parsed.path}; bytes={len(raw)}; candidate_api_paths={sorted(candidates)[:100]}")
+            # Emit bounded share-endpoint call-site context; redact unrelated literals.
+            if "indexTest-" in parsed.path:
+                for endpoint in ("/assistant/shareRequest", "/assistant/share", "/assistant/doc/shareRequest", "/assistant/doc/share"):
+                    pos = 0
+                    hits = 0
+                    while hits < 3:
+                        pos = js.find(endpoint, pos)
+                        if pos < 0: break
+                        start, end = max(0, pos - 220), min(len(js), pos + len(endpoint) + 260)
+                        snippet = js[start:end]
+                        snippet = re.sub(r"""(["'])(?:\\.|(?!\\1).){0,500}?\\1""", lambda m: m.group(0) if endpoint in m.group(0) else '"<str>"', snippet)
+                        snippet = re.sub(r"https?://[^\\s\"']+", "<url>", snippet)
+                        print(f"  callsite {endpoint}: {snippet[:520]}")
+                        pos += len(endpoint); hits += 1
         except Exception as exc:
             print(f"  bundle={parsed.path}; fetch_error={type(exc).__name__}: {str(exc)[:160]}")
     if not seen:
@@ -217,7 +231,7 @@ def main():
             target=folder/"mixiang_report.md"
             if dry_run:
                 print(f"DRY RUN matched {mid}; title={title[:120]!r}; body_chars={len(body)}")
-                print("BODY PREVIEW:\\n"+body[:1200])
+                print("DRY RUN content preview suppressed; report body is not written or logged.")
             else:
                 folder.mkdir(parents=True,exist_ok=True)
                 if target.exists(): target=folder/f"mixiang_report_{dt.strftime('%H%M%S')}.md"

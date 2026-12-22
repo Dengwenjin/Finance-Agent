@@ -190,20 +190,17 @@ def fetch_rendered_report(share_url):
     from playwright.sync_api import sync_playwright
 
     responses = []
+    page_events = []
+    console_errors = []
+    page_errors = []
+
     def safe_host(url):
         p = urllib.parse.urlparse(url)
         return p.scheme == "https" and p.hostname and (
             p.hostname == "eastmoney.com" or p.hostname.endswith(".eastmoney.com")
         )
 
-    with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(headless=True, args=["--no-sandbox"])
-        page = browser.new_page(
-            user_agent="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-                       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-            locale="zh-CN",
-            timezone_id="Asia/Shanghai",
-        )
+    def attach_page(candidate):
         def on_response(response):
             try:
                 if not safe_host(response.url):
@@ -220,7 +217,22 @@ def fetch_rendered_report(share_url):
             except Exception:
                 return
 
-        page.on("response", on_response)
+        candidate.on("response", on_response)
+        candidate.on("pageerror", lambda exc: page_errors.append(type(exc).__name__))
+        candidate.on("console", lambda msg: console_errors.append(msg.type) if msg.type == "error" else None)
+        candidate.on("close", lambda: page_events.append("page_closed"))
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True, args=["--no-sandbox"])
+        context = browser.new_context(
+            user_agent="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            locale="zh-CN",
+            timezone_id="Asia/Shanghai",
+        )
+        context.on("page", lambda candidate: (page_events.append("new_page"), attach_page(candidate)))
+        page = context.new_page()
+        attach_page(page)
         try:
             response = page.goto(share_url, wait_until="domcontentloaded", timeout=60000)
             if response and response.status >= 400:
@@ -229,28 +241,73 @@ def fetch_rendered_report(share_url):
                 page.wait_for_load_state("networkidle", timeout=15000)
             except Exception:
                 pass
-            # Give client-rendered report components time to populate after API responses.
-            try:
-                page.wait_for_function(
-                    "() => document.body && document.body.innerText.trim().length > 300",
-                    timeout=30000,
-                )
-            except Exception:
-                pass
-            title = page.title() or "妙想 Work 报告"
-            final_url = page.url
-            # Log redirect metadata only: host and path, never query parameters/share IDs.
-            nav = response.request if response else None
-            chain = []
-            while nav is not None:
-                pu = urllib.parse.urlparse(nav.url)
-                chain.append((pu.hostname or "", pu.path[:160]))
-                nav = nav.redirected_from
-            print(f"Browser navigation: initial_status={response.status if response else 'none'}; redirect_chain={list(reversed(chain))[:12]}")
+            # Some share pages hand off to a popup/new tab; allow it to initialize.
+            page.wait_for_timeout(2500)
+            pages = context.pages
+            for candidate in pages:
+                try:
+                    if safe_host(candidate.url):
+                        try:
+                            candidate.wait_for_load_state("domcontentloaded", timeout=8000)
+                        except Exception:
+                            pass
+                        try:
+                            candidate.wait_for_function(
+                                "() => document.body && document.body.innerText.trim().length > 300",
+                                timeout=12000,
+                            )
+                        except Exception:
+                            pass
+                except Exception:
+                    continue
+
+            usable = [candidate for candidate in context.pages if safe_host(candidate.url)]
+            print(f"Browser page diagnostics: pages={len(context.pages)}; page_events={page_events[:12]}; "
+                  f"usable_first_party_pages={len(usable)}; json_responses={len(responses)}; "
+                  f"page_errors={page_errors[:8]}; console_error_count={len(console_errors)}")
+            if response:
+                nav = response.request
+                chain = []
+                while nav is not None:
+                    pu = urllib.parse.urlparse(nav.url)
+                    chain.append((pu.hostname or "", pu.path[:160]))
+                    nav = nav.redirected_from
+                print(f"Browser navigation: initial_status={response.status}; redirect_chain={list(reversed(chain))[:12]}")
+
+            if not usable:
+                page_summaries = []
+                for candidate in context.pages[:8]:
+                    try:
+                        pu = urllib.parse.urlparse(candidate.url)
+                        body_chars = candidate.locator("body").inner_text(timeout=1500)
+                        body_len = len(body_chars)
+                    except Exception:
+                        pu = urllib.parse.urlparse(candidate.url if not candidate.is_closed() else "")
+                        body_len = -1
+                    page_summaries.append((pu.scheme, pu.hostname, pu.path[:120], body_len))
+                print(f"Browser page summary (no query strings): {page_summaries}")
+                raise RuntimeError("No first-party report page remained open after share navigation")
+
+            # Prefer the page with the most rendered text, rather than assuming the opener is the report.
+            selected = None
+            selected_text = ""
+            selected_title = "妙想 Work 报告"
+            for candidate in usable:
+                try:
+                    body_text = candidate.locator("body").inner_text(timeout=5000).strip()
+                    if len(body_text) > len(selected_text):
+                        selected = candidate
+                        selected_text = body_text
+                        selected_title = candidate.title() or selected_title
+                except Exception:
+                    continue
+            if selected is None:
+                raise RuntimeError("First-party pages existed but none exposed a readable document body")
+
+            final_url = selected.url
             final_parts = urllib.parse.urlparse(final_url)
-            print(f"Browser final destination: host={final_parts.hostname}; path={final_parts.path[:160]}; first_party={bool(safe_host(final_url))}")
-            if not safe_host(final_url):
-                raise RuntimeError("Browser ended on a non-Eastmoney destination")
+            print(f"Browser selected page: host={final_parts.hostname}; path={final_parts.path[:160]}; "
+                  f"title_chars={len(selected_title)}; rendered_chars={len(selected_text)}")
 
             best = None
             best_len = 0
@@ -266,15 +323,15 @@ def fetch_rendered_report(share_url):
                 print(f"Browser extraction: JSON responses={len(responses)}; selected_body_chars={best_len}")
                 return best[0], best[1], final_url
 
-            rendered = page.locator("body").inner_text(timeout=10000)
-            rendered = re.sub(r"\\n{3,}", "\\n\\n", rendered).strip()
+            rendered = re.sub(r"\n{3,}", "\n\n", selected_text).strip()
             if len(rendered) < 300:
                 raise RuntimeError(
                     f"Rendered report too short (chars={len(rendered)}; JSON responses={len(responses)})"
                 )
             print(f"Browser extraction: JSON responses={len(responses)}; rendered_body_chars={len(rendered)}")
-            return title, rendered, final_url
+            return selected_title, rendered, final_url
         finally:
+            context.close()
             browser.close()
 
 def extract_api_report(payload):

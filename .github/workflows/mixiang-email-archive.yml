@@ -42,7 +42,7 @@ jobs:
           python -m pip install --disable-pip-version-check playwright
           python -m playwright install --with-deps chromium
       - name: Fetch and archive Miaoxiang reports
-        if: ${{ github.event_name != 'push' || contains(github.event.head_commit.message, '[integration]') }}
+        if: ${{ github.event_name != 'push' || contains(github.event.head_commit.message, '[e2e]') }}
         env:
           MIXXI_EMAIL_USER: ${{ secrets.MIXXI_EMAIL_USER }}
           MIXXI_EMAIL_APP_PASSWORD: ${{ secrets.MIXXI_EMAIL_APP_PASSWORD }}

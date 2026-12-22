@@ -355,6 +355,200 @@ def fetch_rendered_report(share_url):
             context.close()
             browser.close()
 
+def fetch_report_via_126_webmail(share_url, user, password):
+    """Log in to 126 webmail, open the target message, and click its share anchor."""
+    from playwright.sync_api import sync_playwright
+
+    responses = []
+    def first_party(url):
+        p = urllib.parse.urlparse(url)
+        return p.scheme == "https" and p.hostname and (
+            p.hostname == "eastmoney.com" or p.hostname.endswith(".eastmoney.com")
+        )
+
+    def attach(candidate):
+        def on_response(response):
+            try:
+                if not first_party(response.url):
+                    return
+                ctype = response.headers.get("content-type", "").lower()
+                if "json" not in ctype or not 200 <= response.status < 300:
+                    return
+                size = int(response.headers.get("content-length", "0") or 0)
+                if size and size > 12 * 1024 * 1024:
+                    return
+                payload = response.json()
+                if isinstance(payload, (dict, list)):
+                    responses.append((response.url, payload))
+            except Exception:
+                pass
+        candidate.on("response", on_response)
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True, args=["--no-sandbox"])
+        context = browser.new_context(
+            user_agent="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            locale="zh-CN", timezone_id="Asia/Shanghai",
+        )
+        context.on("page", lambda p: attach(p))
+        page = context.new_page()
+        attach(page)
+        try:
+            page.goto("https://mail.126.com/", wait_until="domcontentloaded", timeout=60000)
+            page.wait_for_timeout(3500)
+            frames = page.frames
+            visible_inputs = []
+            for frame in frames:
+                try:
+                    for loc in frame.locator("input").all():
+                        if loc.is_visible():
+                            typ = (loc.get_attribute("type") or "text").lower()
+                            visible_inputs.append((frame, loc, typ))
+                except Exception:
+                    continue
+            print("126 webmail login diagnostics: "
+                  f"host={urllib.parse.urlparse(page.url).hostname}; "
+                  f"frames={len(frames)}; visible_inputs={len(visible_inputs)}; "
+                  f"input_types={[x[2] for x in visible_inputs[:20]]}")
+            pw_inputs = [x for x in visible_inputs if x[2] == "password"]
+            user_inputs = [x for x in visible_inputs if x[2] in ("text", "email", "")]
+            if pw_inputs and user_inputs:
+                user_inputs[0][1].fill(user, timeout=5000)
+                pw_inputs[0][1].fill(password, timeout=5000)
+                submitted = False
+                for frame in frames:
+                    for selector in ("button", "input[type=submit]", "[role=button]"):
+                        try:
+                            buttons = frame.locator(selector)
+                            for i in range(min(buttons.count(), 12)):
+                                b = buttons.nth(i)
+                                if b.is_visible() and b.is_enabled():
+                                    label = ((b.inner_text(timeout=500) or "") + " " +
+                                             (b.get_attribute("value") or "")).strip()
+                                    if any(k in label.lower() for k in ("登录", "登陆", "login", "进入")):
+                                        b.click(timeout=5000)
+                                        submitted = True
+                                        break
+                            if submitted: break
+                        except Exception:
+                            continue
+                    if submitted: break
+                if not submitted:
+                    pw_inputs[0][1].press("Enter", timeout=5000)
+                page.wait_for_timeout(7000)
+            else:
+                print("126 webmail login diagnostics: no generic username/password form detected")
+
+            current_host = urllib.parse.urlparse(page.url).hostname or ""
+            body = ""
+            try:
+                body = page.locator("body").inner_text(timeout=3000)
+            except Exception:
+                pass
+            challenge_terms = ("验证码", "安全验证", "扫码登录", "短信验证", "手机验证", "captcha", "安全中心")
+            challenge = any(term.lower() in body.lower() for term in challenge_terms)
+            if challenge:
+                print("126 webmail result: login_challenge_detected=true; stopping without bypass")
+                raise RuntimeError("126 webmail requires an interactive security challenge")
+            if not (current_host == "mail.126.com" or current_host.endswith(".mail.126.com")):
+                print(f"126 webmail result: login_not_confirmed; host={current_host}")
+                raise RuntimeError("126 webmail login did not reach the mailbox")
+            print(f"126 webmail result: mailbox_host={current_host}; "
+                  f"mailbox_ui_detected={any(k in body for k in ('收件箱','邮件','写 信','通讯录'))}")
+
+            # Prefer an exact subject match in the visible mailbox UI.
+            subject_nodes = page.get_by_text(SUBJECT, exact=True)
+            if subject_nodes.count() == 0:
+                # Mail clients may split the subject into nested text nodes.
+                subject_nodes = page.get_by_text(re.compile(re.escape(SUBJECT)))
+            if subject_nodes.count() == 0:
+                print("126 webmail result: target_subject_found=false")
+                raise RuntimeError("Target report email was not found in the webmail view")
+            subject_nodes.first.click(timeout=10000)
+            page.wait_for_timeout(2500)
+
+            # Only click the exact Eastmoney share URL already obtained from the
+            # matching IMAP message; do not print it or expose its query string.
+            target = page.locator("a").filter(has=page.locator("body").locator("text=" + SUBJECT))
+            anchors = page.locator("a")
+            matched = None
+            for i in range(min(anchors.count(), 500)):
+                a = anchors.nth(i)
+                try:
+                    href = a.get_attribute("href") or ""
+                    if href == share_url:
+                        matched = a
+                        break
+                except Exception:
+                    continue
+            if matched is None:
+                # Some webmail clients rewrite the displayed href; accept only
+                # the same host/path and shareId, comparing parsed query values.
+                wanted = urllib.parse.parse_qs(urllib.parse.urlparse(share_url).query).get("shareId", [""])[0]
+                for i in range(min(anchors.count(), 500)):
+                    a = anchors.nth(i)
+                    try:
+                        href = a.get_attribute("href") or ""
+                        hp = urllib.parse.urlparse(href)
+                        got = urllib.parse.parse_qs(hp.query).get("shareId", [""])[0]
+                        if hp.scheme == "https" and hp.hostname == "ai.eastmoney.com" and hp.path.rstrip("/") == "/workShare" and wanted and got == wanted:
+                            matched = a
+                            break
+                    except Exception:
+                        continue
+            if matched is None:
+                print("126 webmail result: matching_share_anchor_found=false")
+                raise RuntimeError("Matching share link was not present as a clickable email anchor")
+
+            try:
+                with page.expect_popup(timeout=5000) as popup_info:
+                    matched.click(timeout=10000)
+                report_page = popup_info.value
+            except Exception:
+                matched.click(timeout=10000)
+                report_page = page
+            try:
+                report_page.wait_for_load_state("domcontentloaded", timeout=30000)
+            except Exception:
+                pass
+            try:
+                report_page.wait_for_load_state("networkidle", timeout=12000)
+            except Exception:
+                pass
+            report_page.wait_for_timeout(3500)
+
+            # A report may open a second tab after a client-side handoff.
+            candidates = [p for p in context.pages if first_party(p.url)]
+            selected, selected_text = None, ""
+            for candidate in candidates:
+                try:
+                    txt = candidate.locator("body").inner_text(timeout=3000).strip()
+                    if len(txt) > len(selected_text):
+                        selected, selected_text = candidate, txt
+                except Exception:
+                    continue
+            print("126 webmail click diagnostics: "
+                  f"clicked_matching_anchor=true; report_pages={len(candidates)}; "
+                  f"json_responses={len(responses)}; rendered_chars={len(selected_text)}")
+            best = None
+            for _, payload in responses:
+                try:
+                    extracted = extract_api_report(payload)
+                    if best is None or len(extracted[1]) > len(best[1]):
+                        best = extracted
+                except Exception:
+                    continue
+            if best and len(best[1]) >= 300:
+                return best[0], best[1], selected.url if selected else report_page.url
+            if selected and len(selected_text) >= 300:
+                title = selected.title() or "妙想 Work 报告"
+                return title, re.sub(r"\\n{3,}", "\\n\\n", selected_text).strip(), selected.url
+            raise RuntimeError("126 webmail click completed but no readable report body was exposed")
+        finally:
+            context.close()
+            browser.close()
+
 def extract_api_report(payload):
     """Extract report text from common API envelopes without logging report content."""
     nodes = [payload]
@@ -479,7 +673,7 @@ def main():
             mid=(msg.get("Message-ID") or "").strip() or ("imap-uid-"+uid.decode("ascii","ignore"))
             if mid in processed: continue
             link=share_link(msg)
-            title,body,final=fetch_rendered_report(link)
+            title,body,final=fetch_report_via_126_webmail(link,user,password)
             dt=mail_date(msg); folder=ROOT/dt.strftime("%Y-%m-%d")
             target=folder/"mixiang_report.md"
             if dry_run:

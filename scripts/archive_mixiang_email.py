@@ -94,9 +94,29 @@ def main():
     state=json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {"processed_message_ids":[]}
     processed=set(state.get("processed_message_ids",[]))
     m=imaplib.IMAP4_SSL(IMAP_HOST,IMAP_PORT); newly=[]
+    def safe_reply(value):
+        if isinstance(value, bytes):
+            value=value.decode("utf-8",errors="replace")
+        value=str(value)
+        # Never print credentials or mailbox identity if echoed by the server.
+        value=value.replace(user,"<mailbox>")
+        value=value.replace(password,"<redacted>")
+        return re.sub(r"[\\r\\n]+"," ",value)[:300]
     try:
-        m.login(user,password)
-        if m.select("INBOX",readonly=True)[0]!="OK": raise RuntimeError("Cannot select INBOX")
+        login_status,login_data=m.login(user,password)
+        print(f"IMAP login status: {login_status}; response: {safe_reply(login_data)}")
+        if login_status!="OK":
+            raise RuntimeError(f"IMAP login failed (status={login_status}; response={safe_reply(login_data)})")
+        list_status,mailboxes=m.list()
+        print(f"IMAP LIST status: {list_status}")
+        if list_status=="OK":
+            # Folder names help diagnose server-side naming/access without exposing mailbox credentials.
+            for item in (mailboxes or [])[:40]:
+                print("IMAP mailbox:",safe_reply(item))
+        select_status,select_data=m.select("INBOX",readonly=True)
+        print(f"IMAP SELECT INBOX status: {select_status}; response: {safe_reply(select_data)}")
+        if select_status!="OK":
+            raise RuntimeError(f"Cannot select INBOX (status={select_status}; response={safe_reply(select_data)})")
         since=(datetime.now(TZ)-timedelta(days=30)).strftime("%d-%b-%Y")
         status,data=m.uid("search",None,"SINCE",since)
         if status!="OK": raise RuntimeError("IMAP search failed")

@@ -109,6 +109,9 @@ def main():
             raise RuntimeError(f"IMAP login failed (status={login_status}; response={safe_reply(login_data)})")
         # 网易邮箱 may require an RFC 2971 IMAP ID handshake before mailbox access.
         # Use fixed, non-sensitive client metadata; never include mailbox credentials.
+        # Python 3.11 imaplib does not register RFC 2971 ID in its command
+        # state table. Register its valid states before using the normal parser.
+        imaplib.Commands["ID"] = ("NONAUTH", "AUTH", "SELECTED")
         id_status,id_data=m._simple_command(
             "ID",
             '("name" "Finance-Agent" "version" "1.0" "vendor" "OpenAI")'

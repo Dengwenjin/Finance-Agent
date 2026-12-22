@@ -132,6 +132,63 @@ def diagnose_bundles(page):
         print("  no approved first-party JS bundles found")
 
 
+def fetch_share_api(share_url):
+    """Fetch public share payload through the first-party share API; log metadata only."""
+    parsed = urllib.parse.urlparse(share_url)
+    q = urllib.parse.parse_qs(parsed.query)
+    share_id = (q.get("shareId") or [""])[0]
+    if not share_id:
+        raise RuntimeError("Share URL has no shareId")
+    params = {"shareId": share_id}
+    # Preserve only the documented product selector when present; never log its value.
+    product_type = (q.get("productType") or [""])[0]
+    if product_type:
+        params["productType"] = product_type
+    api_url = "https://ai.eastmoney.com/assistant/share?" + urllib.parse.urlencode(params)
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; Finance-Agent-MixiangArchive/1.0)",
+               "Accept": "application/json, text/plain, */*"}
+    if product_type:
+        headers["em_base_info"] = json.dumps({"productType": product_type}, separators=(",", ":"))
+    req = urllib.request.Request(api_url, headers=headers)
+    with urllib.request.urlopen(req, timeout=35) as response:
+        raw = response.read(12 * 1024 * 1024 + 1)
+        status = response.status
+        ctype = response.headers.get("Content-Type", "")
+    if len(raw) > 12 * 1024 * 1024:
+        raise RuntimeError("Share API response exceeds 12 MB")
+    try:
+        payload = json.loads(raw.decode("utf-8", errors="replace"))
+    except Exception:
+        print(f"Share API diagnostic: status={status}; content_type={ctype}; bytes={len(raw)}; json=false")
+        raise RuntimeError("Share API did not return JSON")
+    print(f"Share API diagnostic: status={status}; content_type={ctype}; bytes={len(raw)}; top_keys={sorted(payload.keys())[:40] if isinstance(payload,dict) else type(payload).__name__}")
+    return payload
+
+def extract_api_report(payload):
+    """Extract report text from common API envelopes without logging report content."""
+    nodes = [payload]
+    best = ""
+    title = "妙想 Work 报告"
+    seen = set()
+    while nodes:
+        node = nodes.pop(0)
+        if isinstance(node, dict):
+            for k, v in node.items():
+                lk = str(k).lower()
+                if lk in ("title", "name") and isinstance(v, str) and v.strip() and len(v) < 300:
+                    title = v.strip()
+                if isinstance(v, str) and len(v) > len(best) and any(x in lk for x in ("content", "report", "answer", "markdown", "text", "result", "output", "detail")):
+                    best = v
+                elif isinstance(v, (dict, list)):
+                    nodes.append(v)
+        elif isinstance(node, list):
+            nodes.extend(node[:500])
+    body = html.unescape(re.sub(r"<[^>]+>", " ", best)).strip()
+    body = re.sub(r"\\n{3,}", "\\n\\n", body)
+    if len(body) < 300:
+        raise RuntimeError(f"Share API payload did not expose report body (best_candidate_chars={len(body)})")
+    return title, body
+
 def report_text(page):
     p=TextParser(); p.feed(page); body=p.text(); title=" ".join(p.title).strip()
     candidates=[]
@@ -232,8 +289,10 @@ def main():
             if mid in processed: continue
             link=share_link(msg); page,final=fetch_page(link)
             try:
-                title,body=report_text(page)
-            except RuntimeError:
+                payload=fetch_share_api(final)
+                title,body=extract_api_report(payload)
+            except Exception as api_error:
+                print(f"Share API extraction diagnostic: {type(api_error).__name__}: {str(api_error)[:240]}")
                 diagnose_page(page)
                 diagnose_bundles(page)
                 raise

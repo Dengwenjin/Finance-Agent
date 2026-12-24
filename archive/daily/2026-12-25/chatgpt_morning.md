@@ -155,7 +155,6 @@
 ### 未来8—30天
 | 日期/时间 | 事件 | 状态 | 关注点 |
 |---|---|---|---|
-| 2027年1月26—27日 | FOMC政策会议 | 美联储官方日历确认，超出未来30天窗口边缘；不列入本期日历 | 保留事件台账，不作为本期未来30天催化剂 |
 
 来源：[美联储12月官方日历](https://www.federalreserve.gov/newsevents/2026-december.htm)；[美联储FOMC会议日历](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm)；[国家统计局2026年新闻发布日历](https://www.stats.gov.cn/english/PressRelease/ReleaseCalendar/202512/t20251226_1962154.html)。
 

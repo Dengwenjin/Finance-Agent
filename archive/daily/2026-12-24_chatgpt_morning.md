@@ -50,7 +50,7 @@
 - 预期差：市场已开始交易“反制升级”风险，但并无可靠证据证明稀土全面禁运已发生。替代解释是媒体报道反映谈判筹码，而非政策决策。
 - 下一验证：白宫签署/否决/不采取行动的正式记录；美国商务部实施规则；中国商务部公告；荷兰、日本及欧盟对设备出口规则的正式回应；ASML及关键设备厂商对供应链连续性的披露。
 
-证据等级：美国国会程序A；中国稀土反制讨论B（Reuters独家消息，非官方政策）。来源：[美国众议院官方记录](https://clerk.house.gov/?CongressNum=102)；[GovInfo法案文本](https://www.govinfo.gov/content/pkg/BILLS-119s6088es/xhtml/BILLS-119s6088es.html)；[Reuters：稀土出口限制讨论](https://www.reuters.com/world/china/china-weighs-broader-rare-earth-export-curbs-showdown-over-us-chip-bill-sources-2026-12-23/)。
+证据等级：美国国会程序A；中国稀土反制讨论B（Reuters独家消息，非官方政策）。来源：[美国众议院官方记录](https://clerk.house.gov/?CongressNum=102)；[GovInfo法案文本](https://www.govinfo.gov/content/pkg/BILLS-119s6088es/xhtml/BILLS-119s6088es.html)；[Reuters：稀土出口限制讨论](https://www.reuters.com/world/china/china-weighs-broader-rare-earth-export-curbs-showdown-over-us-chip-bill-2026-12-23/)。
 
 ### 3. 霍尔木兹与中东能源：风险溢价下降，实物风险未消失
 
@@ -134,7 +134,7 @@
 
 **独立佐证/媒体线索**
 - [Reuters：美国PCE](https://www.reuters.com/business/monthly-us-inflation-slows-expected-november-2026-12-23/)；[AP：美股表现](https://apnews.com/article/e391baec6e3ee0bff2bbeaaaa1f896dd)（B）
-- [Reuters：稀土反制讨论](https://www.reuters.com/world/china/china-weighs-broader-rare-earth-export-curbs-showdown-over-us-chip-bill-sources-2026-12-23/)（B，消息人士来源，非官方政策）
+- [Reuters：稀土反制讨论](https://www.reuters.com/world/china/china-weighs-broader-rare-earth-export-curbs-showdown-over-us-chip-bill-2026-12-23/)（B，消息人士来源，非官方政策）
 - [Reuters：油价与库存](https://www.reuters.com/business/energy/oil-prices-fall-slightly-after-trump-says-no-iran-attack-plan-2026-12-23/)（B）
 
 **资料限制**

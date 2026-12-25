@@ -41,3 +41,12 @@
 - 不建设全天候常驻服务。
 - 不影响 Finance-Agent 已有晨报和研究工作流。
 - 免费服务存在额度、速率、超时和可用性限制；失败必须如实记录，不得伪造数据或执行状态。
+
+
+---
+
+## 正式基线迁移说明
+
+**AI-Organization V1.0 的唯一正式需求基线已迁移至独立仓库：** [Dengwenjin/AI-Organization](https://github.com/Dengwenjin/AI-Organization)。
+
+本目录保留为迁移历史副本，不再作为后续设计与开发的权威版本。后续实施、设计和需求变更均以新仓库中的 `docs/BASELINE_V1.0.md` 为准。此迁移不改变 Finance-Agent 现有晨报、研究任务和自动化工作流。

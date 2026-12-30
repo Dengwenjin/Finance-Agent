@@ -36,9 +36,13 @@ def main():
     parser.add_argument("--root", type=Path, default=Path("archive/daily"))
     parser.add_argument("--strict", action="store_true", help="Exit nonzero when the selected acceptance scope is incomplete.")
     parser.add_argument("--managed-only", action="store_true", help="Accept only ChatGPT and Miaoxiang here; Qwen/Doubao are independently operated.")
+    parser.add_argument("--files", nargs="+", choices=FILES, help="Explicit report files expected in this delivery window.")
     args = parser.parse_args()
     r = inspect(args.root, args.date)
-    scope = MANAGED_FILES if args.managed_only else FILES
+    if args.files:
+        scope = tuple(args.files)
+    else:
+        scope = MANAGED_FILES if args.managed_only else FILES
     failures = {name: r[name] for name in scope if r[name] != "present"}
     print(json.dumps({"date": args.date.isoformat(), "scope": list(scope), "reports": r,
                       "acceptance": "pass" if not failures else "incomplete",

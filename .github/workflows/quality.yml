@@ -1,0 +1,29 @@
+name: repository-quality
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master, "automation/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Test Report Gateway
+        run: node --test services/report-gateway/tests/gateway.test.mjs
+      - name: Test archive acceptance
+        run: python3 -m unittest discover -s scripts -p "test_*.py" -v
+      - name: Compile Python automation
+        run: python3 -m py_compile scripts/check_daily_archive.py scripts/archive_miaoxiang_email.py

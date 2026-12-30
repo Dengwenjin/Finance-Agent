@@ -1,65 +1,32 @@
 # Finance-Agent
 
-## 当前生产归档流程
+Finance-Agent 只保留当前五类研究报告的自动生成、自动归档与自动核验链路。
 
-以 [archive/README.md](archive/README.md) 的五类报告及北京时间日期目录为准。ChatGPT 原生定时任务直接归档至 master，千问（隔夜、盘前）和豆包可经 [Report Gateway](services/report-gateway/README.md) 写入，妙想通过126邮箱通知邮件归档，不调用分享页内部接口。无需额外模型 API。
+## 自动交付架构
 
-使用 `python scripts/check_daily_archive.py --date YYYY-MM-DD` 或 Actions 的 archive-check 手动检查归档文件是否存在、非空。它不会创建占位报告，也不会将缺件自动判为源任务失败。
+| 来源 | 报告 | 交付方式 | 归档目标 |
+|---|---|---|---|
+| ChatGPT | 全球宏观产业晨报 | ChatGPT 原生定时任务直接写入 GitHub | `chatgpt_morning.md` |
+| 千问 | 美股隔夜 | 千问 Agent 定时执行后调用 Report Gateway | `qwen_us_overnight.md` |
+| 千问 | 美股盘前 | 独立定时任务调用 Report Gateway，必须显式传 `report_type=premarket` | `qwen_us_premarket.md` |
+| 豆包 | A股盘后 | 豆包 Agent 定时执行后调用 Report Gateway | `doubao_cn_postmarket.md` |
+| 妙想 | A股公告 | ChatGPT 晨报新增后自动读取126邮箱并归档 | `miaoxiang_cn_overnight.md` |
 
-## 遗留 API 研究流程（非当前五类报告）
+所有报告统一归档到 `archive/daily/YYYY-MM-DD/`。千问和豆包通过 [Report Gateway](services/report-gateway/README.md) 写入；网关只负责安全接收、固定路径写入和回读验证，不负责生成源报告。
 
-以下三个 legacy Actions 已取消自动定时触发，仅保留手动入口；它们需要模型 API 凭据，不是现行五文档任务的一部分。未经批准不要运行付费 API。
+## 自动化约束
 
-让不同厂商的 agent 通过一个 GitHub 仓库接力：早盘收集 → 盘中跟踪 → 盘后研究，每天的结论写进"持续假设表"，第二天的早盘 agent 从这里接着干。
+- 报告生成必须由对应来源 Agent 的定时任务触发，不依赖人工点击、手动补传或手工运行 Actions。
+- 网关返回 `ok=true` 且 `verified=true` 才算交付成功。
+- 同一报告重复提交必须幂等；并发冲突不得静默覆盖。
+- 妙想邮件只在新增 ChatGPT 晨报时自动读取，按 Message-ID 去重。
+- 每日自动检查五类标准归档文件；缺失、空文件或不可读必须明确告警，不创建占位报告、不伪造源内容。
+- 不调用未经授权的付费 API；源 Agent 配额耗尽时记录源任务失败，不能伪报归档成功。
 
-## 它怎么运转
+## 当前边界
 
-```
-早盘 08:30   读：关注清单、假设表、昨日盘后研究   写：archive/daily/日期/brief.md
-盘中 10:30 / 14:00   读：早盘简报               追加：archive/daily/日期/intraday.md
-盘后 16:30   读：简报、盘中日志                 写：review.md，并更新 archive/hypotheses.md
-```
+GitHub 仓库与 Report Gateway 能验证归档，但不能凭空启动千问或豆包的上游任务。两者的自动生成时间表、Gateway URL 与各自独立 Bearer Token 必须配置在对应 Agent 的定时任务中。上游任务没有成功生成内容时，归档层只能告警，不能替代源 Agent。
 
-- 连续性靠两样东西：**假设表**（长期观点，每天更新）和**交接备注**（每次输出末尾必写）。
-- 所有模型只需要会读写文件，不需要互相认识。换模型只改 `config/agents.yaml`。
-- 协作规则写在 `AGENTS.md`，每个 agent 每次都会读到。
+## 安全
 
-## 第一次使用
-
-1. 在 GitHub 新建一个**私有**仓库（Private），名字随意，不要勾选"添加 README"。
-2. 把本文件夹里的所有内容上传到仓库。注意 `.github` 文件夹是隐藏的，网页上传时容易漏掉，建议用 GitHub Desktop 或命令行：
-   ```
-   git init && git add -A && git commit -m "init"
-   git branch -M main
-   git remote add origin 你的仓库地址
-   git push -u origin main
-   ```
-3. 仓库页面 **Settings → Secrets and variables → Actions → New repository secret**，按你用到的模型添加：
-   - `OPENAI_API_KEY`
-   - `DASHSCOPE_API_KEY`（千问，阿里云百炼）
-   - `ARK_API_KEY`（豆包，火山方舟）
-4. 仓库页面 **Settings → Actions → General → Workflow permissions**，选 **Read and write permissions**。
-5. 打开 `config/agents.yaml`，把每个阶段的 `model` 改成你账号里可用的模型名（豆包填接入点 ID）。
-6. 编辑 `watchlist.md`，写上你要盯的标的和主题。
-7. 到 **Actions** 页面，依次手动运行 `morning`、`intraday`、`evening`（Run workflow），确认能跑通、结果被提交回仓库。
-
-## 日常使用
-
-- **看结果**：仓库里的 `archive/daily/日期/` 文件夹，手机上用 GitHub App 也能看。
-- **补充材料**：没有 API 的 agent（比如妙想）的输出，存成 `.md` 放进 `inbox/`，下一个 agent 运行时会读到并归档。
-- **休市日**：周末自动跳过；法定休市日写进 `config/holidays.txt`。
-- **调整时间**：改 `.github/workflows/*.yml` 里的 cron。注意 cron 用的是 UTC，北京时间减 8 小时。
-
-## 本地测试
-
-```
-pip install -r requirements.txt
-python scripts/run_agent.py --stage morning --dry-run --force      # 只看会发给模型什么
-RESEARCH_HUB_MOCK=1 python scripts/run_agent.py --stage evening --force   # 不调 API，走完写入流程
-```
-
-## 需要知道的限制
-
-- GitHub 的定时任务有几分钟延迟，高峰期可能更久。盘中要求精确到分钟的场景，这个方案不够用。
-- 各家联网搜索的接口细节会变化，第一次运行时留意日志；搜索失败时可以先把 `search` 改成 `false`，用 `inbox/` 手动补材料。
-- 模型输出可能出错。AGENTS.md 要求区分事实与推断并附来源，但仍需要你抽查来源。本仓库只做研究整理，不构成投资建议。
+GitHub Token 仅保存在 Cloudflare Worker Secret，千问与豆包分别使用独立 Bearer Token。不得把任何 Token 写入仓库、日志或报告正文。

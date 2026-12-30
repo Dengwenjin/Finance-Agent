@@ -21,9 +21,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Test Report Gateway
+      - name: Test optional Report Gateway
         run: node --test services/report-gateway/tests/gateway.test.mjs
-      - name: Test archive acceptance
-        run: python3 -m unittest discover -s scripts -p "test_*.py" -v
-      - name: Compile Python automation
+      - name: Test archive and Miaoxiang mail parsing
+        run: python3 -m unittest discover -s tests -p "test_*.py" -v
+      - name: Compile active Python automation
         run: python3 -m py_compile scripts/check_daily_archive.py scripts/archive_miaoxiang_email.py

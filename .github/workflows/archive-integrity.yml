@@ -6,8 +6,7 @@ on:
     paths:
       - "archive/daily/**"
   schedule:
-    - cron: "30 0 * * *" # 08:30 Asia/Shanghai
-  workflow_dispatch: {}
+    - cron: "30 15 * * *" # 23:30 Asia/Shanghai
 
 permissions:
   contents: read
@@ -24,7 +23,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: master
-      - name: Verify five daily report artifacts
+      - name: Inventory reports after every archive change
+        if: ${{ github.event_name == 'push' }}
+        env:
+          TZ: Asia/Shanghai
+        run: |
+          python3 scripts/check_daily_archive.py --date "$(date +%F)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Enforce daily five-report completeness
+        if: ${{ github.event_name == 'schedule' }}
         env:
           TZ: Asia/Shanghai
         run: |

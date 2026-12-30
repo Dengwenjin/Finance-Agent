@@ -1,0 +1,31 @@
+name: archive-integrity
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "archive/daily/**"
+  schedule:
+    - cron: "30 0 * * *" # 08:30 Asia/Shanghai
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: archive-integrity
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+      - name: Verify five daily report artifacts
+        env:
+          TZ: Asia/Shanghai
+        run: |
+          python3 scripts/check_daily_archive.py --strict --date "$(date +%F)" | tee -a "$GITHUB_STEP_SUMMARY"

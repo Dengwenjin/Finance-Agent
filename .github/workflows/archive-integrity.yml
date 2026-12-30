@@ -5,8 +5,10 @@ on:
     branches: [master]
     paths:
       - "archive/daily/**"
+  # Beijing time: 07:15/07:30, 17:15/17:30, 21:15/21:30.
+  # GitHub cron is UTC (subtract 8 hours).
   schedule:
-    - cron: "30 15 * * *" # 23:30 Asia/Shanghai
+    - cron: "15,30 23,9,13 * * *"
 
 permissions:
   contents: read
@@ -28,7 +30,7 @@ jobs:
         env:
           TZ: Asia/Shanghai
         run: python3 scripts/check_daily_archive.py --date "$(date +%F)" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Enforce ChatGPT and Miaoxiang delivery completeness
+      - name: Enforce managed report delivery completeness
         if: ${{ github.event_name == 'schedule' }}
         env:
           TZ: Asia/Shanghai

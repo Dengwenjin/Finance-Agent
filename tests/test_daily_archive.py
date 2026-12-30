@@ -21,7 +21,7 @@ class ArchiveTests(unittest.TestCase):
             (folder / FILES[0]).write_text("# report", encoding="utf-8")
             (folder / FILES[1]).write_text(" ", encoding="utf-8")
             (folder / "doubao_evening.md").write_text("# legacy", encoding="utf-8")
-            (folder / FILES[4]).write_bytes(b"\\xff")
+            (folder / FILES[4]).write_bytes(bytes([255]))
             self.assertEqual(
                 list(inspect(root, date(2026, 12, 30)).values()),
                 ["present", "empty", "missing", "legacy_name", "unreadable"],

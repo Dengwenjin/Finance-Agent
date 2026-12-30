@@ -23,15 +23,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: master
-      - name: Inventory reports after every archive change
+      - name: Inventory all five report slots without controlling external agents
         if: ${{ github.event_name == 'push' }}
         env:
           TZ: Asia/Shanghai
-        run: |
-          python3 scripts/check_daily_archive.py --date "$(date +%F)" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Enforce daily five-report completeness
+        run: python3 scripts/check_daily_archive.py --date "$(date +%F)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Enforce ChatGPT and Miaoxiang delivery completeness
         if: ${{ github.event_name == 'schedule' }}
         env:
           TZ: Asia/Shanghai
-        run: |
-          python3 scripts/check_daily_archive.py --strict --date "$(date +%F)" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 scripts/check_daily_archive.py --managed-only --strict --date "$(date +%F)" | tee -a "$GITHUB_STEP_SUMMARY"

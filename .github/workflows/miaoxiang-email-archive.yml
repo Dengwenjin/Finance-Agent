@@ -6,7 +6,7 @@ on:
     paths:
       - "archive/daily/**/chatgpt_morning.md"
   schedule:
-    - cron: "45 15 * * *" # 23:45 Asia/Shanghai; automatic recovery sweep
+    - cron: "0 15 * * *" # 23:00 Asia/Shanghai; automatic recovery sweep
 
 permissions:
   contents: read

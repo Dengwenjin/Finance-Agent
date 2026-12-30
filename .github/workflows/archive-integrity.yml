@@ -5,10 +5,15 @@ on:
     branches: [master]
     paths:
       - "archive/daily/**"
-  # Beijing time: 07:15/07:30, 17:15/17:30, 21:15/21:30.
-  # GitHub cron is UTC (subtract 8 hours).
+  # Beijing: morning 07:15/07:30, afternoon 17:15/17:30, evening 21:15/21:30.
+  # GitHub cron uses UTC (subtract 8 hours).
   schedule:
-    - cron: "15,30 23,9,13 * * *"
+    - cron: "15 23 * * *"
+    - cron: "30 23 * * *"
+    - cron: "15 9 * * *"
+    - cron: "30 9 * * *"
+    - cron: "15 13 * * *"
+    - cron: "30 13 * * *"
 
 permissions:
   contents: read
@@ -30,8 +35,34 @@ jobs:
         env:
           TZ: Asia/Shanghai
         run: python3 scripts/check_daily_archive.py --date "$(date +%F)" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Enforce managed report delivery completeness
+      - name: Select expected reports for this delivery window
+        if: ${{ github.event_name == 'schedule' }}
+        id: scope
+        env:
+          SCHEDULE_CRON: ${{ github.event.schedule }}
+        shell: bash
+        run: |
+          case "$SCHEDULE_CRON" in
+            "15 23 * * *"|"30 23 * * *")
+              echo "files=chatgpt_morning.md qwen_us_overnight.md miaoxiang_cn_overnight.md" >> "$GITHUB_OUTPUT"
+              ;;
+            "15 9 * * *"|"30 9 * * *")
+              echo "files=qwen_us_premarket.md" >> "$GITHUB_OUTPUT"
+              ;;
+            "15 13 * * *"|"30 13 * * *")
+              echo "files=doubao_cn_postmarket.md" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "Unknown schedule: $SCHEDULE_CRON" >&2
+              exit 1
+              ;;
+          esac
+      - name: Enforce delivery-window completeness
         if: ${{ github.event_name == 'schedule' }}
         env:
           TZ: Asia/Shanghai
-        run: python3 scripts/check_daily_archive.py --managed-only --strict --date "$(date +%F)" | tee -a "$GITHUB_STEP_SUMMARY"
+          EXPECTED_FILES: ${{ steps.scope.outputs.files }}
+        shell: bash
+        run: |
+          read -r -a files <<< "$EXPECTED_FILES"
+          python3 scripts/check_daily_archive.py --strict --date "$(date +%F)" --files "${files[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

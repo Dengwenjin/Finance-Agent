@@ -5,6 +5,8 @@ on:
     branches: [master]
     paths:
       - "archive/daily/**/chatgpt_morning.md"
+  schedule:
+    - cron: "45 15 * * *" # 23:45 Asia/Shanghai; automatic recovery sweep
 
 permissions:
   contents: read
@@ -20,11 +22,13 @@ jobs:
       should_archive: ${{ steps.check.outputs.should_archive }}
     steps:
       - name: Checkout pushed commit
+        if: ${{ github.event_name == 'push' }}
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.after }}
           fetch-depth: 0
       - name: Allow only newly added ChatGPT reports
+        if: ${{ github.event_name == 'push' }}
         id: check
         env:
           BEFORE_SHA: ${{ github.event.before }}
@@ -42,6 +46,10 @@ jobs:
           else
             echo "should_archive=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Enable scheduled recovery sweep
+        if: ${{ github.event_name == 'schedule' }}
+        id: scheduled
+        run: echo "should_archive=true" >> "$GITHUB_OUTPUT"
 
   archive:
     if: ${{ needs.gate.outputs.should_archive == 'true' }}

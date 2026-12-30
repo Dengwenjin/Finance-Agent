@@ -19,7 +19,7 @@ jobs:
   gate:
     runs-on: ubuntu-latest
     outputs:
-      should_archive: ${{ steps.check.outputs.should_archive }}
+      should_archive: ${{ steps.check.outputs.should_archive || steps.scheduled.outputs.should_archive }}
     steps:
       - name: Checkout pushed commit
         if: ${{ github.event_name == 'push' }}

@@ -1,4 +1,14 @@
-# agent-research-hub
+# Finance-Agent
+
+## 当前生产归档流程
+
+以 [archive/README.md](archive/README.md) 的五类报告及北京时间日期目录为准。ChatGPT 原生定时任务直接归档至 master，千问（隔夜、盘前）和豆包可经 [Report Gateway](services/report-gateway/README.md) 写入，妙想通过126邮箱通知邮件归档，不调用分享页内部接口。无需额外模型 API。
+
+使用 `python scripts/check_daily_archive.py --date YYYY-MM-DD` 或 Actions 的 archive-check 手动检查归档文件是否存在、非空。它不会创建占位报告，也不会将缺件自动判为源任务失败。
+
+## 遗留 API 研究流程（非当前五类报告）
+
+以下三个 legacy Actions 已取消自动定时触发，仅保留手动入口；它们需要模型 API 凭据，不是现行五文档任务的一部分。未经批准不要运行付费 API。
 
 让不同厂商的 agent 通过一个 GitHub 仓库接力：早盘收集 → 盘中跟踪 → 盘后研究，每天的结论写进"持续假设表"，第二天的早盘 agent 从这里接着干。
 

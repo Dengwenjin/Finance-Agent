@@ -9,12 +9,13 @@ Cloudflare Worker that receives scheduled reports from Qwen and Doubao and write
 
 ## Agent mapping
 
-| agent | bearer secret | fixed destination |
+| agent / report_type | bearer secret | fixed destination |
 |---|---|---|
-| `qwen` | `QWEN_TOKEN` | `archive/daily/YYYY-MM-DD/qwen_us_overnight.md` |
-| `doubao` | `DOUBAO_TOKEN` | `archive/daily/YYYY-MM-DD/doubao_evening.md` |
+| `qwen` / `overnight` (default) | `QWEN_TOKEN` | `archive/daily/YYYY-MM-DD/qwen_us_overnight.md` |
+| `qwen` / `premarket` (explicit) | `QWEN_TOKEN` | `archive/daily/YYYY-MM-DD/qwen_us_premarket.md` |
+| `doubao` / `postmarket` (default) | `DOUBAO_TOKEN` | `archive/daily/YYYY-MM-DD/doubao_cn_postmarket.md` |
 
-The date is interpreted as China Standard Time (Asia/Shanghai) when `report_date` is omitted. An explicit `report_date` must be a valid `YYYY-MM-DD` date. A repeat submission by the same agent for the same date updates that agent's file only.
+The date is interpreted as China Standard Time (Asia/Shanghai) when `report_date` is omitted. An explicit `report_date` must be a valid `YYYY-MM-DD` date. A repeat submission targets the same report type and date. Identical content returns unchanged without a commit; a deliberate sequential revision updates that file. Concurrent conflicting revisions are rejected rather than silently overwritten.
 
 The agent cannot select an arbitrary repository path or overwrite another agent's file.
 
@@ -25,6 +26,7 @@ Send a JSON POST request:
 ```json
 {
   "agent": "qwen",
+  "report_type": "overnight",
   "report_date": "2026-12-22",
   "content": "# Qwen overnight report\n\nFull report text..."
 }
@@ -48,7 +50,9 @@ curl -X POST "https://<worker-subdomain>.workers.dev/v1/reports" \
   --data-binary @qwen-payload.json
 ```
 
-A successful response includes `ok: true`, the final repository path, the commit SHA, and the GitHub file URL.
+Set `report_type: "premarket"` in the separate Qwen premarket task; never omit it in that task. Legacy callers with only `agent: "qwen"` retain overnight routing. Full canonical names as agent aliases also work when report_type is omitted. Doubao's old agent-only and evening requests now route to the canonical postmarket filename. ChatGPT and Miaoxiang keep their existing direct GitHub and mail workflows respectively.
+
+Success requires `ok: true` and `verified: true`, with exact content read back from master, path, blob SHA and file URL. `commit_sha` may be null for unchanged submissions or a recovered lost response. Retryable upstream errors are limited to three attempts; conflicting concurrent changes return 409 and must be investigated.
 
 ## Required Cloudflare secrets
 
@@ -93,12 +97,16 @@ After deployment, verify the health route:
 curl https://<worker-subdomain>.workers.dev/health
 ```
 
-Then send a small test report using `agent: "qwen"` and confirm that only the expected file is created under the corresponding date directory in GitHub.
+Health must report `version: "2.0.0"` and all three gateway report types. Use offline tests below rather than sending fabricated test reports into the production archive. Verify real task deliveries by comparing the returned path and verified flag against the actual GitHub file. Source commits alone do not establish deployment; inspect the Cloudflare deployment status.
 
 ## Operational notes
 
 - The endpoint accepts at most 1 MB request bodies and 900,000 report characters.
 - The Worker does not accept arbitrary paths, filenames, or branch names from callers.
-- Re-submitting the same agent/date updates the existing file. Keep each agent's token private.
+- Keep each agent's token private. For a non-verified response, retain the original report and retry the same payload/date only after investigating the error; never report delivery success solely from an HTTP request being sent.
 - Do not send GitHub tokens to Qwen or Doubao. They only receive their own Worker bearer token.
-- A successful Worker response means GitHub confirmed the Contents API write. A task-side “sent” status alone is not sufficient; verify the response or the GitHub file.
+- A verified response means the canonical GitHub file was read back with matching contents. The gateway cannot recover a report that a source failed to generate (for example, exhausted source quota).
+
+## Offline tests (Node.js 22+)
+
+From the repository root: `node --test services/report-gateway/tests/gateway.test.mjs`. No credentials, API calls or production files are used.

@@ -1,9 +1,6 @@
 name: intraday
 
 on:
-  schedule:
-    - cron: "30 2 * * 1-5"   # 北京时间 10:30
-    - cron: "0 6 * * 1-5"    # 北京时间 14:00
   workflow_dispatch:
 
 permissions:

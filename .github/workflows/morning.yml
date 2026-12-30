@@ -1,8 +1,6 @@
 name: morning
 
 on:
-  schedule:
-    - cron: "30 0 * * 1-5"   # 北京时间 08:30（周一到周五）
   workflow_dispatch:           # 也可以在 Actions 页面手动运行
 
 permissions:

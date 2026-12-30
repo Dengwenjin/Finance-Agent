@@ -75,3 +75,10 @@ GitHub 的 push 路径过滤器本身无法区分新增、修改和删除，因�
 - 妙想归档文件和 `mixiang-email-state.json` 的提交不会匹配晨报路径，不会因自身提交形成循环触发。
 
 因此，修改或删除历史晨报时，GitHub 可能启动 gate 检查，但不会执行连接126邮箱的归档 job。手动 `workflow_dispatch` 仍保留，供排障或补归档使用。
+
+## 归档可靠性与补偿
+
+- 千问两个独立任务必须分别指定 gateway 的 overnight/premarket；盘前不能依赖旧默认路由。豆包新旧请求都归档至 doubao_cn_postmarket.md。网关反馈 verified: true 才表示内容回读一致。
+- ChatGPT 原生晨报 06:45；独立补偿检查 07:30（均北京时间）。补偿以当日文件已存在且完整为准，缺失才补跑，不重复已完成研究。
+- 通过 `python scripts/check_daily_archive.py --date YYYY-MM-DD` 或 archive-check 手动工作流检查五个标准路径。该检查是存在性/非空检查，不等于内容事实核验；报告未到发布时间、休市或源平台额度不足均可能导致缺件，不伪造补齐。
+- 缺失报告由对应源任务补交原始真实内容；妙想仅通过现有126邮箱工作流补归档。历史旧文件名迁移保留原始 blob 内容。

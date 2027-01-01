@@ -125,7 +125,13 @@ def main():
             print(f"Matched email: {dt:%Y-%m-%d %H:%M:%S} +0800; body_chars={len(item['body'])}; share_link_found=true")
             if dry:
                 print(f"DRY RUN: would write {target}; no files changed."); continue
-            if target.exists(): raise RuntimeError(f"Refusing to overwrite existing archive: {target}")
+            if target.exists():
+                existing = target.read_text(encoding="utf-8")
+                if f"- Message-ID：{item['message_id']}" in existing:
+                    processed.add(item["message_id"])
+                    print(f"Already archived; repaired deduplication state for {target}")
+                    continue
+                raise RuntimeError(f"Refusing to overwrite a different email archive: {target}")
             folder.mkdir(parents=True,exist_ok=True)
             content=(f"# 妙想 A 股公告与投资活动记录\n\n- 邮件主题：{item['subject']}\n"
                      f"- 发件人：{item['from']}\n- 邮件发送时间（北京时间）：{dt:%Y-%m-%d %H:%M:%S}\n"

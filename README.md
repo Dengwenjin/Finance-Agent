@@ -1,65 +1,41 @@
 # Finance-Agent
 
-## 当前生产归档流程
+Finance-Agent 负责研究报告的统一存储、归档、核验与历史追踪。目标是自动生成、自动提交、自动归档、自动验收；不保留需要人工点击或手动补传的日常流程。
 
-以 [archive/README.md](archive/README.md) 的五类报告及北京时间日期目录为准。ChatGPT 原生定时任务直接归档至 master，千问（隔夜、盘前）和豆包可经 [Report Gateway](services/report-gateway/README.md) 写入，妙想通过126邮箱通知邮件归档，不调用分享页内部接口。无需额外模型 API。
+## 报告归档
 
-使用 `python scripts/check_daily_archive.py --date YYYY-MM-DD` 或 Actions 的 archive-check 手动检查归档文件是否存在、非空。它不会创建占位报告，也不会将缺件自动判为源任务失败。
+所有报告统一归档到 `archive/daily/YYYY-MM-DD/`，日期采用北京时间。
 
-## 遗留 API 研究流程（非当前五类报告）
+| 来源 | 报告 | 归档目标 | 交付原则 |
+|---|---|---|---|
+| ChatGPT | 全球宏观产业晨报 | `chatgpt_morning.md` | 原生 GitHub 接入直接写入 |
+| 千问 | 美股隔夜 | `qwen_us_overnight.md` | 优先原生 GitHub 自动写入；不具备能力时可用 Report Gateway |
+| 千问 | 美股盘前 | `qwen_us_premarket.md` | 优先原生 GitHub 自动写入；不具备能力时可用 Report Gateway |
+| 豆包 | A 股盘后 | `doubao_cn_postmarket.md` | 优先原生 GitHub 自动写入；不具备能力时可用 Report Gateway |
+| 妙想 | A 股公告 | `miaoxiang_cn_overnight.md` | ChatGPT 晨报触发邮件自动读取与归档 |
 
-以下三个 legacy Actions 已取消自动定时触发，仅保留手动入口；它们需要模型 API 凭据，不是现行五文档任务的一部分。未经批准不要运行付费 API。
+## 交付架构原则
 
-让不同厂商的 agent 通过一个 GitHub 仓库接力：早盘收集 → 盘中跟踪 → 盘后研究，每天的结论写进"持续假设表"，第二天的早盘 agent 从这里接着干。
+- **原生直连优先**：Agent 若具备可靠的原生 GitHub 授权、自动写入能力，应直接提交报告，不增加 Cloudflare 中间环节。
+- **Gateway 可选**：Cloudflare Report Gateway 仅作为缺少原生 GitHub 写入能力时的统一接入层，不是每日归档系统的必需组件。
+- **不改变上游任务**：各厂商 Agent 的定时执行、提示词、额度和账户由各自任务维护者负责；本仓库不负责启动或控制外部 Agent。
+- **不泄露凭证**：直接接入使用各自平台安全授权；若使用 Gateway，GitHub Token 仅保存在 Worker Secret，各 Agent 只持有独立 Bearer Token。
+- **不伪造交付**：缺失报告只告警，不创建占位文件、不将旧日期内容冒充当天报告。
 
-## 它怎么运转
+## 自动化与验收
 
-```
-早盘 08:30   读：关注清单、假设表、昨日盘后研究   写：archive/daily/日期/brief.md
-盘中 10:30 / 14:00   读：早盘简报               追加：archive/daily/日期/intraday.md
-盘后 16:30   读：简报、盘中日志                 写：review.md，并更新 archive/hypotheses.md
-```
+- ChatGPT 晨报由原生定时任务生成并写入 GitHub。
+- 新增 ChatGPT 晨报后，GitHub Actions 自动触发妙想邮件读取与归档。
+- 妙想邮件归档另有每日自动补偿扫描；Message-ID 用于去重及失败恢复。
+- GitHub Actions 自动盘点五类报告；本仓库负责的自动阻断验收范围为 ChatGPT 与妙想。千问、豆包只展示归档状态，不由本仓库调度、重试或修改。
+- Gateway（如被某个 Agent 选用）负责身份验证、固定路径路由、幂等写入及 GitHub 回读验证；只有 `ok=true` 且 `verified=true` 才视为成功交付。
 
-- 连续性靠两样东西：**假设表**（长期观点，每天更新）和**交接备注**（每次输出末尾必写）。
-- 所有模型只需要会读写文件，不需要互相认识。换模型只改 `config/agents.yaml`。
-- 协作规则写在 `AGENTS.md`，每个 agent 每次都会读到。
+## Cloudflare Report Gateway
 
-## 第一次使用
+Gateway 是可选组件，不影响 ChatGPT 与妙想的自动归档链路。其代码、接口和离线测试保留，以便没有原生 GitHub 写入能力的 Agent 复用。生产部署、Worker URL 与 Secrets 仅在确实选择 Gateway 作为交付方式时才需要配置。
 
-1. 在 GitHub 新建一个**私有**仓库（Private），名字随意，不要勾选"添加 README"。
-2. 把本文件夹里的所有内容上传到仓库。注意 `.github` 文件夹是隐藏的，网页上传时容易漏掉，建议用 GitHub Desktop 或命令行：
-   ```
-   git init && git add -A && git commit -m "init"
-   git branch -M main
-   git remote add origin 你的仓库地址
-   git push -u origin main
-   ```
-3. 仓库页面 **Settings → Secrets and variables → Actions → New repository secret**，按你用到的模型添加：
-   - `OPENAI_API_KEY`
-   - `DASHSCOPE_API_KEY`（千问，阿里云百炼）
-   - `ARK_API_KEY`（豆包，火山方舟）
-4. 仓库页面 **Settings → Actions → General → Workflow permissions**，选 **Read and write permissions**。
-5. 打开 `config/agents.yaml`，把每个阶段的 `model` 改成你账号里可用的模型名（豆包填接入点 ID）。
-6. 编辑 `watchlist.md`，写上你要盯的标的和主题。
-7. 到 **Actions** 页面，依次手动运行 `morning`、`intraday`、`evening`（Run workflow），确认能跑通、结果被提交回仓库。
+详细说明：[services/report-gateway/README.md](services/report-gateway/README.md)。
 
-## 日常使用
+## 自动化边界
 
-- **看结果**：仓库里的 `archive/daily/日期/` 文件夹，手机上用 GitHub App 也能看。
-- **补充材料**：没有 API 的 agent（比如妙想）的输出，存成 `.md` 放进 `inbox/`，下一个 agent 运行时会读到并归档。
-- **休市日**：周末自动跳过；法定休市日写进 `config/holidays.txt`。
-- **调整时间**：改 `.github/workflows/*.yml` 里的 cron。注意 cron 用的是 UTC，北京时间减 8 小时。
-
-## 本地测试
-
-```
-pip install -r requirements.txt
-python scripts/run_agent.py --stage morning --dry-run --force      # 只看会发给模型什么
-RESEARCH_HUB_MOCK=1 python scripts/run_agent.py --stage evening --force   # 不调 API，走完写入流程
-```
-
-## 需要知道的限制
-
-- GitHub 的定时任务有几分钟延迟，高峰期可能更久。盘中要求精确到分钟的场景，这个方案不够用。
-- 各家联网搜索的接口细节会变化，第一次运行时留意日志；搜索失败时可以先把 `search` 改成 `false`，用 `inbox/` 手动补材料。
-- 模型输出可能出错。AGENTS.md 要求区分事实与推断并附来源，但仍需要你抽查来源。本仓库只做研究整理，不构成投资建议。
+归档层只能验收已生成的报告，不能替代上游 Agent 生成内容。若某个来源任务失败、额度耗尽或未产生报告，系统应明确告警，不得将归档成功与研究任务成功混为一谈。

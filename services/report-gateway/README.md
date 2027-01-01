@@ -1,6 +1,6 @@
 # Finance-Agent Report Gateway
 
-Cloudflare Worker that receives scheduled reports from Qwen and Doubao and writes them to the Finance-Agent GitHub repository.
+**Optional integration component.** Native GitHub delivery is the default whenever an Agent can securely write to the repository on its own. Deploy or configure this Cloudflare Worker only for an Agent that lacks reliable native GitHub write capability and has explicitly selected the Gateway route. It is not required for ChatGPT or Miaoxiang archiving.
 
 ## Routes
 
@@ -54,7 +54,7 @@ Set `report_type: "premarket"` in the separate Qwen premarket task; never omit i
 
 Success requires `ok: true` and `verified: true`, with exact content read back from master, path, blob SHA and file URL. `commit_sha` may be null for unchanged submissions or a recovered lost response. Retryable upstream errors are limited to three attempts; conflicting concurrent changes return 409 and must be investigated.
 
-## Required Cloudflare secrets
+## Secrets required only when Gateway is enabled
 
 Configure these as **Secrets**, not plain-text variables:
 
@@ -64,13 +64,17 @@ Configure these as **Secrets**, not plain-text variables:
 
 The repository owner, repository name, and branch are non-secret values in `wrangler.toml`.
 
-## Deploy
+## Optional deployment
+
+Do not deploy this Worker merely to keep the daily archive pipeline running. ChatGPT and Miaoxiang continue to work without it. Deploy only when a source Agent has selected Gateway as its delivery route.
+
+The configured Worker name in `wrangler.toml` is `finance-agent`. Keep the Cloudflare service name and Wrangler name aligned.
 
 ### Option A — Cloudflare dashboard with Git integration
 
 1. In Cloudflare Dashboard, open **Workers & Pages** and create a Worker connected to the GitHub repository `Dengwenjin/Finance-Agent`.
 2. Set the root directory to `services/report-gateway`.
-3. Ensure the Worker name matches `finance-agent-report-gateway` from `wrangler.toml`.
+3. Ensure the Worker name matches `finance-agent` from `wrangler.toml`.
 4. Configure the project to deploy using Wrangler (build/deploy command: `npx wrangler deploy`).
 5. After the first deployment, open the Worker settings and add the three values above under **Variables and Secrets** as **Secrets**. Deploy the new version if prompted.
 6. Copy the generated `workers.dev` URL. Test `GET /health`.
@@ -89,7 +93,7 @@ npx wrangler deploy
 
 Enter each secret interactively when prompted. Do not paste real tokens into source files, GitHub commits, chat messages, or task prompts.
 
-## First test
+## First test (only after an intentional deployment)
 
 After deployment, verify the health route:
 
